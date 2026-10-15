@@ -1,2 +1,3 @@
 pyyaml
 litellm
+rank_bm25
