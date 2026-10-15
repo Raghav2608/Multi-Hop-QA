@@ -3,6 +3,9 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+# Dataset
+enwiki-20171001-pages-meta-current-withlinks-processed.tar.bz2
+
 # C extensions
 *.so
 
