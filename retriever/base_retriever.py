@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Sequence, ClassVar
 
 
 @dataclass(frozen=True)
@@ -17,10 +17,26 @@ class RetrievalResult:
     document: Document
     score: float  # higher = more relevant; document the scale per subclass
 
+class NoDocumentsException(Exception):
+    """Exception raised when documents are not given and corpus isn't prebuilt"""
+    def __str__(self):
+        return f"No documents given please provide documents or use a prebuilt index"
 
 class BaseRetriever(ABC):
     """Interface every retrieval backend (BM25, dense, hybrid, ...) implements."""
+    _searcher : ClassVar = None
 
+    def retrieve(self,
+        query: str,
+        k: int = 5) -> list[RetrievalResult]:
+        """config checking retrieval for error handling in each retriever"""
+        self._check_config()
+        return self._retrieve(query=query,k=k)
+
+    def _check_config(self):
+        if self._searcher is None:
+            raise ValueError(f"_searcher is None, run the index method before doing retrieve")
+    
     @abstractmethod
     def index(self, documents: Sequence[Document]) -> None:
         """Build or extend the index over a corpus. For DPR use this function to run autoencoder over 
@@ -28,12 +44,10 @@ class BaseRetriever(ABC):
         """
 
     @abstractmethod
-    def retrieve(
+    def _retrieve(
         self,
         query: str,
-        k: int = 5,
-        *,
-        exclude_ids: frozenset[str] = frozenset(),
+        k: int = 5
     ) -> list[RetrievalResult]:
         """Return the top-k results for `query`, sorted by descending score.
 

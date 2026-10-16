@@ -1,26 +1,27 @@
 from rank_bm25 import BM25Okapi
-from base_retriever import BaseRetriever, RetrievalResult, Document
+from .base_retriever import BaseRetriever, RetrievalResult, NoDocumentsException
+from pyserini.search.lucene import LuceneSearcher
 
-def load_documents(path):
-    with open(path) as f:
-        for line in f:
-            yield Document(id=..., text=line.strip())
 
-# never holds the whole corpus as a list and is therefore memory efficient but slower
-# retriever.index(load_documents("wiki.jsonl"))
+
 class BM25Retriever(BaseRetriever):
-    def __init__(self):
+    def __init__(self,prebuilt=True):
         super().__init__()
+        self.prebuilt : bool = prebuilt
 
     def index(self, documents):
-        self._docs = list(documents)
-        self._bm25 = BM25Okapi([d.text.lower().split() for d in self._docs])
+        if self.prebuilt:
+            self._searcher = LuceneSearcher.from_prebuilt_index("beir-v1.0.0-hotpotqa.multifield")
+        else:
+            if not documents:
+                raise NoDocumentsException
+            #importing here because its a very time consuming import
+            from pyserini.index.lucene import LuceneIndexer
+            self._searcher = LuceneIndexer.add_batch_json(list(documents))
 
-    def retrieve(self, query, k=5,*, exclude_ids=frozenset()):
-        scores = self._bm25.get_scores(query.lower().split())
-        ranked = sorted(zip(self._docs, scores), key=lambda p: p[1], reverse=True)
+    def _retrieve(self, query, k=5):
+        hits = self._searcher.search(q=query.lower(),k=k,remove_dups=True)
         return [
-            RetrievalResult(d, float(s))
-            for d, s in ranked
-            if d.id not in exclude_ids
-        ][:k]
+            RetrievalResult(hit.docid,hit.score)
+            for hit in hits
+        ]
