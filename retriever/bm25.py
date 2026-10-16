@@ -5,10 +5,7 @@ from pyserini.search.lucene import LuceneSearcher
 
 
 class BM25Retriever(AnsweriniRetriever):
-    def __init__(self,prebuilt=True):
-        super().__init__()
-        self.prebuilt : bool = prebuilt
-
+    """class implements the BM25 retriever"""
     def index(self, documents):
         if self.prebuilt:
             self._searcher = LuceneSearcher.from_prebuilt_index("beir-v1.0.0-hotpotqa.multifield")
