@@ -1,10 +1,10 @@
 from rank_bm25 import BM25Okapi
-from .base_retriever import BaseRetriever, RetrievalResult, NoDocumentsException
+from .base_retriever import AnsweriniRetriever, RetrievalResult, NoDocumentsException
 from pyserini.search.lucene import LuceneSearcher
 
 
 
-class BM25Retriever(BaseRetriever):
+class BM25Retriever(AnsweriniRetriever):
     def __init__(self,prebuilt=True):
         super().__init__()
         self.prebuilt : bool = prebuilt
@@ -18,10 +18,3 @@ class BM25Retriever(BaseRetriever):
             #importing here because its a very time consuming import
             from pyserini.index.lucene import LuceneIndexer
             self._searcher = LuceneIndexer.add_batch_json(list(documents))
-
-    def _retrieve(self, query, k=5):
-        hits = self._searcher.search(q=query.lower(),k=k,remove_dups=True)
-        return [
-            RetrievalResult(hit.docid,hit.score)
-            for hit in hits
-        ]

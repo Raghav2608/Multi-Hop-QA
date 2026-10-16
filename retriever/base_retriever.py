@@ -60,3 +60,20 @@ class BaseRetriever(ABC):
     ) -> list[list[RetrievalResult]]:
         """Default: loop. Override when the backend can batch (e.g. dense encoders)."""
         return [self.retrieve(q, k) for q in queries]
+
+
+class AnsweriniRetriever(BaseRetriever):
+    def __init__(self,prebuilt:bool=True):
+        super().__init__()
+        self.prebuilt = prebuilt
+
+    def index(self,documents):
+        pass
+    
+    def _retrieve(self, query, k=5):
+        hits = self._searcher.search(q=query.lower(),k=k,remove_dups=True)
+        return [
+            RetrievalResult(hit.docid,hit.score)
+            for hit in hits
+        ]
+    
