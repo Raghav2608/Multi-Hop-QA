@@ -2,7 +2,4 @@ pyyaml
 litellm
 rank_bm25
 python-dotenv
-tarfile
-bz2
-json
 pyserini
