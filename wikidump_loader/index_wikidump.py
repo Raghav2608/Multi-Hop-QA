@@ -1,0 +1,172 @@
+from __future__ import annotations
+import bz2
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+from dataclasses import dataclass, field
+
+#  --- Constants and Variables  --- 
+
+ROOT = Path(r"C:\Users\ROG\Multi-Hop-QA")
+DUMP_DIR = ROOT / "enwiki-20171001-pages-meta-current-withlinks-processed"
+INDEX_PATH = ROOT / "wikidump_index.json"
+URL_TEMPLATE = "https://en.wikipedia.org/wiki?curid={id}"
+
+#  Regex to find ID from id field or URL in wikidump .bz2 file records 
+_ID_RE = re.compile(r'(?<!\\)"id":\s*(\d+)')
+_URL_ID_RE = re.compile(r'(?<!\\)"url":\s*"[^"]*curid=(\d+)')
+
+#  --- Utility Functions --- 
+
+def _as_paragraphs(value):
+    """Wrap a single-paragraph value (abstracts archive) as a list of paragraphs."""
+    if not value:
+        return value
+    if isinstance(value[0], str):                                   # text: [sentence]
+        return [value]
+    if value[0] and value[0][0] and isinstance(value[0][0][0], int):  # charoffset: [sentence][token][start, end]
+        return [value]
+    return value
+
+def extract_id(line: str) -> int:
+    """Return the wiki page id from one JSON line, without parsing the large
+    text/charoffset fields. Tries the "id" key, then the curid in "url",
+    then falls back to a full JSON parse."""
+    m = _ID_RE.search(line) or _URL_ID_RE.search(line)
+    if m:
+        return int(m.group(1))
+    return int(json.loads(line)["id"])
+
+#  --- Custom data type --- 
+@dataclass
+class WikiRecord:
+    """Data strcuture for one Wikipedia article (or abstract) from the HotpotQA dump."""
+    id: int
+    url: str
+    title: str
+    text: list[list[str]]  # [paragraph][sentence]
+    charoffset: list = field(default_factory=list, repr=False)   # [paragraph][sentence][token] -> [start, end]
+    text_with_links: Optional[list[list[str]]] = field(default=None, repr=False)
+    charoffset_with_links: Optional[list] = field(default=None, repr=False)
+ 
+    @classmethod
+    def from_dict(cls, d: dict) -> "WikiRecord":
+        return cls(
+            id=int(d["id"]),
+            url=d["url"],
+            title=d["title"],
+            text=_as_paragraphs(d.get("text", [])),
+            charoffset=_as_paragraphs(d.get("charoffset", [])),
+            text_with_links=_as_paragraphs(d.get("text_with_links")),
+            charoffset_with_links=_as_paragraphs(d.get("charoffset_with_links")),
+        )
+
+    @classmethod
+    def from_json(cls, line: str) -> "WikiRecord":
+        return cls.from_dict(json.loads(line))
+    
+#  --- Main Wikidump Indexing Class --- 
+class WikiIndex: 
+    def __init__(self, root_dir: str, data: dict, cache_files:int=32):
+        # Path to wikidump dataset (uncompressed tar)
+        self.root = Path(root_dir)
+        # URL template of all wiki pages 
+        self.url_template = data.get("url_template", URL_TEMPLATE)
+        # List of all the bz2 files in wiki dataset (Ordered)
+        self.files: list[str] = data["files"]
+        # Maps wiki IDs to [list index of file in self.files, line index of wiki record]
+        self.ids: dict[str, list[int]] = data["ids"]
+        # Caching 
+        self._lines = lru_cache(maxsize=cache_files)(self._read_lines)
+
+    @classmethod
+    def build(
+            cls,
+            root_dir: str,
+            index_path: str, 
+            verbose: bool = True):
+        """ 
+        In the wikidump tar file, scan every inner .bz2 file once and
+        write it into the wikidump JSON index
+
+        ONLY need to be used once! 
+        """
+        root = Path(root_dir)
+        bz2_paths = sorted(root.glob('*/wiki_*.bz2'))
+        if not bz2_paths:
+            raise FileNotFoundError(f"No */wiki_*.bz2 files under {root}. Unpack the outer archive first (un-tar).")
+
+        files, ids = [], {} 
+        for file_idx, path in enumerate(bz2_paths):
+            files.append(path.relative_to(root).as_posix())
+            # For each bz2 file 
+            with bz2.open(path, "rt", encoding="utf-8") as f:
+                # For each wiki record 
+                for line_no, line in enumerate(f):
+                    if not line.strip():
+                        continue
+                  
+                    page_id = extract_id(line)
+                    ids[str(page_id)] = [file_idx, line_no]
+            if verbose and ((file_idx + 1) % 500 == 0 or file_idx + 1 == len(bz2_paths)):
+                print(f"indexed {file_idx + 1:,}/{len(bz2_paths):,} files, {len(ids):,} articles")
+        
+        data = {"url_template": URL_TEMPLATE, "files": files, "ids": ids}
+ 
+        with open(index_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"), indent=1)
+        return cls(root_dir, data) 
+    
+    @classmethod
+    def load(cls, root_dir: str, index_path: str) -> "WikiIndex":
+        """
+        Load the Wikidump index in via an already compiled .json file
+        created from WikiIndex.build()
+        """
+        with open(index_path, encoding="utf-8") as f:
+            return cls(root_dir, json.load(f))
+
+    def location(self, page_id: int) -> Optional[dict]:
+        """
+        Given a wiki ID, return the directory, file and line number 
+        the wiki record is located in.
+        """
+        entry = self.ids.get(str(int(page_id)))
+        if entry is None:
+            return None
+        directory, file_name = self.files[entry[0]].split("/")
+        return {"id": int(page_id), "url": self.url_template.format(id=int(page_id)),
+                "directory": directory, "file": file_name, "line": entry[1]}
+
+    def get_by_id(self, page_id: int):
+        """
+        Given a wiki ID, return the wiki record in full.  
+        """
+        entry = self.ids.get(str(int(page_id)))
+        return self._load(*entry) if entry else None
+    
+    def _load(self, file_idx: int, line_no: int) -> WikiRecord:
+        """
+        Get wiki record from file and line number in cache first,
+        if not unpack file. Return it as an WikiRecord dataclass.  
+        """        
+        return WikiRecord.from_json(self._lines(file_idx)[line_no])
+    
+    def _read_lines(self, file_idx: int) -> tuple[str, ...]:
+        """
+        Read contents of a bz2 file from the WikiDump uncompressed tar. 
+        """
+        with bz2.open(self.root / self.files[file_idx], "rt", encoding="utf-8") as f:
+            return tuple(f.readlines())
+        
+
+if __name__ == "__main__":
+    if INDEX_PATH.exists():
+        wiki_index = WikiIndex.load(DUMP_DIR, INDEX_PATH)    # fast: reads the saved JSON
+    else:
+        wiki_index = WikiIndex.build(DUMP_DIR, INDEX_PATH)   # slow: scans the dump once, then saves
+
+    print(wiki_index.location(12))
+    print(wiki_index.get_by_id(12))

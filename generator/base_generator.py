@@ -11,6 +11,7 @@ class Response:
     created_at: datetime.datetime 
     error: Any 
     metadata: dict[str, Any] = field(default_factory=dict)
+    body: Any
 
 
 class BaseGenerator(ABC): 
