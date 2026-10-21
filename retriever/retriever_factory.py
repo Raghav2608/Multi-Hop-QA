@@ -8,7 +8,7 @@ def retriever_factory(retriever_name:str="bm25",
                       documents:list[Document] | None = None,
                       prebuilt:bool = True):
     
-    retriever_dict : dict[str,BaseRetriever] = {
+    retriever_dict : dict[str,type[BaseRetriever]] = {
         "bm25":BM25Retriever,
         "faiss" : FaissRetriever
         #put the other retrievers here
