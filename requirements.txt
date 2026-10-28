@@ -4,3 +4,4 @@ rank_bm25
 python-dotenv
 pyserini
 faiss-cpu
+transformers

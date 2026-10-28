@@ -224,3 +224,6 @@ __marimo__/
 .streamlit/secrets.toml
 .vscode/settings.json
 wikidump_index.json
+
+# downloaded HotpotQA dev files
+data/
