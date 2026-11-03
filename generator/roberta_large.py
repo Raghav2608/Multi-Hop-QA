@@ -6,13 +6,9 @@ import uuid
 
 
 class RobertaLarge(BaseGenerator):
-    """Extractive reader that concatenates all passages into one context.
-
-    Passages are joined (highest relevance first, each prefixed by its title) so the
-    model can attend across passages, as in AISO, where the question and evidence
-    passages are encoded together in one input (max 3 passages, 512 tokens).
-    Contexts longer than 512 tokens are split into overlapping windows and the
-    best-scoring span over all windows is returned.
+    """Extractive reader that concatenates all passages into one context and
+    if it does not fit into the token window (512) then it seperates it into n windows
+    assigns a logit score then extracts the most likely window. 
     """
 
     def __init__(self,
