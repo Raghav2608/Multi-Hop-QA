@@ -5,3 +5,4 @@ python-dotenv
 pyserini
 faiss-cpu
 transformers
+accelerate
