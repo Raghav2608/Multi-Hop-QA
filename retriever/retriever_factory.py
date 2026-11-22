@@ -9,7 +9,7 @@ def retriever_factory(retriever_name:str="bm25",
                       prebuilt:bool = True):
     
     retriever_dict : dict[str,type[BaseRetriever]] = {
-        "bm25":BM25Retriever,
+        "bm25": BM25Retriever,
         "faiss" : FaissRetriever
         #put the other retrievers here
     }

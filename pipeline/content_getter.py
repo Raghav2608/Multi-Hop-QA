@@ -1,6 +1,7 @@
 from retriever.base_retriever import Document
 from wikidump_loader.index_wikidump import WikiRecord, WikiIndex
 from retriever.retriever_factory import retriever_factory
+from ..wikidump_loader.index_wikidump import records_to_results
 
 
 class ContentGetter():
@@ -17,9 +18,10 @@ class ContentGetter():
 
     def retrieve_and_get(self,query:str, k:int=10) -> list[WikiRecord]:
         retrieved_docs = self.retriever.retrieve(query=query,k=k)
-        return [self.wiki_index.get_by_id(r.document) for r in retrieved_docs]
-
-
+        indexed_docs = [self.wiki_index.get_by_id(r.document) for r in retrieved_docs]
+        indexed_docs = records_to_results(indexed_docs,
+                                          scores=[r.score for r in retrieved_docs])
+        return indexed_docs
 
 if __name__ == "__main__":
     from pathlib import Path

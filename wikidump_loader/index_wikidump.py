@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass, field
+from ..retriever.base_retriever import RetrievalResult, Document
+from typing import Iterable, Iterator
 
 """
 JSON index for lookup by id, URL in the HotpotQA Wikipedia dump.
@@ -38,7 +40,7 @@ Usage:
 
 #  --- Constants and Variables  ---
 
-ROOT = Path(r"C:\Users\ROG\Multi-Hop-QA")
+ROOT = Path(r"D:\Datasets\hotpotQA")
 DUMP_DIR = ROOT / "enwiki-20171001-pages-meta-current-withlinks-processed"
 INDEX_PATH = ROOT / "wikidump_index.json"
 URL_TEMPLATE = "https://en.wikipedia.org/wiki?curid={id}"
@@ -76,33 +78,48 @@ def extract_id(line: str) -> int:
 #  --- Custom data type ---
 @dataclass
 class WikiRecord:
-    """Data strcuture for one Wikipedia article (or abstract) from the HotpotQA dump."""
+    ...
 
-    id: int
-    url: str
-    title: str
-    text: list[list[str]]  # [paragraph][sentence]
-    charoffset: list = field(
-        default_factory=list, repr=False
-    )  # [paragraph][sentence][token] -> [start, end]
-    text_with_links: Optional[list[list[str]]] = field(default=None, repr=False)
-    charoffset_with_links: Optional[list] = field(default=None, repr=False)
-
-    @classmethod
-    def from_dict(cls, d: dict) -> "WikiRecord":
-        return cls(
-            id=int(d["id"]),
-            url=d["url"],
-            title=d["title"],
-            text=_as_paragraphs(d.get("text", [])),
-            charoffset=_as_paragraphs(d.get("charoffset", [])),
-            text_with_links=_as_paragraphs(d.get("text_with_links")),
-            charoffset_with_links=_as_paragraphs(d.get("charoffset_with_links")),
+    @property
+    def full_text(self) -> str:
+        """Paragraphs joined by newlines, sentences joined by spaces."""
+        return "\n".join(
+            " ".join(s.strip() for s in para).strip()
+            for para in self.text
+            if para
         )
 
-    @classmethod
-    def from_json(cls, line: str) -> "WikiRecord":
-        return cls.from_dict(json.loads(line))
+    def to_document(self, include_title: bool = True) -> Document:
+        body = self.full_text
+        return Document(
+            id=str(self.id),
+            text=f"{self.title}\n{body}" if include_title else body,
+            metadata={
+                "title": self.title,
+                "url": self.url,
+                "n_paragraphs": len(self.text),
+            },
+        )
+
+    def to_retrieval_result(self, score: float = 0.0) -> RetrievalResult:
+        return RetrievalResult(document=self.to_document(), score=score)
+
+
+def records_to_results(
+    records: Iterable[WikiRecord],
+    scores: Iterable[float] | None = None,
+) -> Iterator[RetrievalResult]:
+    """Lazily convert records to results.
+
+    If `scores` is None, every result gets score 0.0 (i.e. unranked).
+    """
+    if scores is None:
+        for r in records:
+            yield r.to_retrieval_result()
+    else:
+        for r, s in zip(records, scores, strict=True):
+            yield r.to_retrieval_result(score=s)
+
 
 
 #  --- Main Wikidump Indexing Class ---
