@@ -2,7 +2,7 @@ from dotenv import load_dotenv
 load_dotenv(override=True)
 from retriever.bm25 import BM25Retriever
 import tarfile, bz2, json
-
+from pipeline.full_pipeline import StandardBM25Pipeline
 DATASET = "D:\\Datasets\\hotpotQA\\enwiki-20171001-pages-meta-current-withlinks-processed.tar.bz2"
 
 def traverse_dataset(dataset_path:str):
@@ -16,8 +16,10 @@ def traverse_dataset(dataset_path:str):
                     # process / index here
 
 if __name__ == "__main__":
-    bm25 = BM25Retriever(prebuilt=True)
-    retrived_docs = bm25.retrieve("what is philosophy ?")
+    ROOT_DIR = ""
+    INDEX_PATH = ""
+    pipeline = StandardBM25Pipeline(ROOT_DIR,INDEX_PATH)
+    query = "what is information retreival ?"
+    k = 10
+    retrived_docs = pipeline.strategy(query=query,k=k)
     print(retrived_docs)
-    # print(LuceneSearcher.list_prebuilt_indexes())
-    # print(LuceneIndexReader.list_prebuilt_indexes())
