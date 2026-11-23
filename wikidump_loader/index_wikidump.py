@@ -2,11 +2,12 @@ from __future__ import annotations
 import bz2
 import json
 import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass, field
-from ..retriever.base_retriever import RetrievalResult, Document
+from retriever.base_retriever import RetrievalResult, Document
 from typing import Iterable, Iterator
 
 """
@@ -78,7 +79,33 @@ def extract_id(line: str) -> int:
 #  --- Custom data type ---
 @dataclass
 class WikiRecord:
-    ...
+    """Data strcuture for one Wikipedia article (or abstract) from the HotpotQA dump."""
+
+    id: int
+    url: str
+    title: str
+    text: list[list[str]]  # [paragraph][sentence]
+    charoffset: list = field(
+        default_factory=list, repr=False
+    )  # [paragraph][sentence][token] -> [start, end]
+    text_with_links: Optional[list[list[str]]] = field(default=None, repr=False)
+    charoffset_with_links: Optional[list] = field(default=None, repr=False)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "WikiRecord":
+        return cls(
+            id=int(d["id"]),
+            url=d["url"],
+            title=d["title"],
+            text=_as_paragraphs(d.get("text", [])),
+            charoffset=_as_paragraphs(d.get("charoffset", [])),
+            text_with_links=_as_paragraphs(d.get("text_with_links")),
+            charoffset_with_links=_as_paragraphs(d.get("charoffset_with_links")),
+        )
+
+    @classmethod
+    def from_json(cls, line: str) -> "WikiRecord":
+        return cls.from_dict(json.loads(line))
 
     @property
     def full_text(self) -> str:

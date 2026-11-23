@@ -1,8 +1,8 @@
 from .content_getter import ContentGetter
 from abc import ABC, abstractmethod
-from ..retriever.base_retriever import BaseRetriever, Document,RetrievalResult
-from ..generator.base_generator import BaseGenerator,Response
-from ..generator.generator_factory import generator_factory
+from retriever.base_retriever import BaseRetriever, Document,RetrievalResult
+from generator.base_generator import BaseGenerator,Response
+from generator.generator_factory import generator_factory
 from typing import List,Dict,Tuple
 
 class BasePipeline(ABC):
@@ -13,7 +13,7 @@ class BasePipeline(ABC):
                 generators:List[str],
             ):
         super().__init__()
-        self.getters : Dict[str,ContentGetter] = {
+        self.retrievers : Dict[str,ContentGetter] = {
             retriever_name:ContentGetter(root_dir=root_dir,
                           index_path=index_path,
                           retriever_name=retriever_name,
@@ -43,7 +43,7 @@ class StandardBM25Pipeline(BasePipeline):
                          generators)
         
     def strategy(self,query:str,k:int):
-        ret : ContentGetter = self.retrivers["bm25"]
+        ret : ContentGetter = self.retrievers["bm25"]
         gen : BaseGenerator = self.generators["llm"]
         documents = ret.retrieve_and_get(query=query,k=k)
         return gen.generate(query=query,

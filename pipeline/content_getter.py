@@ -1,7 +1,7 @@
 from retriever.base_retriever import Document
 from wikidump_loader.index_wikidump import WikiRecord, WikiIndex
 from retriever.retriever_factory import retriever_factory
-from ..wikidump_loader.index_wikidump import records_to_results
+from wikidump_loader.index_wikidump import records_to_results
 
 
 class ContentGetter():
