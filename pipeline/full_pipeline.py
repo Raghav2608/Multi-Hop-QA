@@ -46,8 +46,7 @@ class StandardBM25Pipeline(BasePipeline):
         ret : ContentGetter = self.retrievers["bm25"]
         gen : BaseGenerator = self.generators["llm"]
         documents = ret.retrieve_and_get(query=query,k=k)
-        return gen.generate(query=query,
-                     context=documents)
+        return (documents, gen.generate(query=query,context=documents))
         
         
         
