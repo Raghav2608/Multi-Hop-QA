@@ -4,12 +4,15 @@ import torch
 import datetime
 import uuid
 import re 
+from prompts.prompt_manager import Prompt_Manager, Prompt
 
-
+Prompt_Manager("")
 class LLMGenerator(BaseGenerator):
 
     def __init__(self,
                  model_name: str = "LiquidAI/LFM3-1.7B",
+                 prompt_type: str = "meta",
+                 prompt_version: str = "v1"
                  ):
         super().__init__()
         self.model_name = model_name
@@ -18,33 +21,8 @@ class LLMGenerator(BaseGenerator):
         self.repetition_penalty = 1.0 
         self.max_new_tokens=1024
         self.enable_thinking = False
-        
-        self.SYSTEM_PROMPT = """
-You answer multi-hop questions using only the Wikipedia passages provided.
-
-Think briefly, in at most three short steps:
-1. Bridge: name the entity that links the passages (e.g. the person, film or place the question refers to indirectly).
-2. Fact: quote the one sentence from the passages that answers the question about that entity.
-3. Stop: once you have that fact, stop reasoning. Do not consider alternatives unless the fact is missing.
-
-If several candidates appear in the passages, pick the one that most directly matches the wording of the question.
-
-Answer rules:
-- Use only information stated in the passages. Do not use outside knowledge.
-- Give the shortest possible answer: a name, date, number or short phrase, copied exactly from the passages. Do not write a sentence.
-- If the question can be answered with yes or no, answer only "yes" or "no".
-
-End your response with exactly one line in this format:
-Answer: <answer>
-"""
-
-        self.PASSAGE_TEMPLATE = """
-        Passages:
-
-{relevant_passages} 
-
-Question: {question}"""
-
+        self.prompt_manager = Prompt_Manager("prompts")
+        self.prompt_manager.load_prompt(Prompt(prompt_type,prompt_version))
         self.generator = pipeline(
             "text-generation",
             model=self.model_name,
@@ -65,9 +43,12 @@ Question: {question}"""
         for i,r in enumerate(ranked):
             title = r.document.metadata.get("title") or str(r.document.id)
             passages += f"[{i+1}] Title: {title}\n{r.document.text}\n\n"
-
-        user_message = self.PASSAGE_TEMPLATE.format(relevant_passages = passages, question = query)
-        return user_message 
+        
+        messages = self.prompt_manager.build_prompt_message({
+            "relevant_passages" : passages,
+            "question" : query
+        })
+        return messages 
 
     def _extract_answer(self, content):
         text = re.sub(r"<think>.*?(?:</think>|$)", "", content, flags=re.DOTALL)
@@ -90,8 +71,7 @@ Question: {question}"""
                 metadata={"score": None},
             ) 
 
-        messages = [{"role" : "system", "content": self.SYSTEM_PROMPT},
-                    {"role": "user", "content": self._build_context(query,context)}]
+        messages = self._build_context(query,context)
         print(messages)
         output = self.generator(
                     messages,
