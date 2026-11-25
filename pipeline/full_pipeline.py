@@ -1,4 +1,12 @@
-from .content_getter import ContentGetter
+import sys
+from pathlib import Path
+
+# When run directly as a script, put the repo root on sys.path so top-level
+# packages (`pipeline`, `retriever`, `generator`, ...) resolve.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from pipeline.content_getter import ContentGetter
 from abc import ABC, abstractmethod
 from retriever.base_retriever import BaseRetriever, Document,RetrievalResult
 from generator.base_generator import BaseGenerator,Response

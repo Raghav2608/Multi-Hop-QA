@@ -1,3 +1,11 @@
+import sys
+from pathlib import Path
+
+# When run directly as a script, put the repo root on sys.path so top-level
+# packages (`retriever`, `wikidump_loader`, ...) resolve.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from retriever.base_retriever import Document
 from wikidump_loader.index_wikidump import WikiRecord, WikiIndex
 from retriever.retriever_factory import retriever_factory
