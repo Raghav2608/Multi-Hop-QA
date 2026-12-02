@@ -21,18 +21,16 @@ def traverse_dataset(dataset_path:str):
 
 if __name__ == "__main__":
     # The path to the full wiki dump un-tared file 
-    # CHANGE PER-COMPUTER
-    ROOT_DIR = r"E:\dataset\hotpotqa_fullwiki_dump\enwiki-20171001-pages-meta-current-withlinks-processed"
+    ROOT_DIR = os.getenv("PP_WIKIDUMP_PATH")
     # The path to the json file that maps specific wiki pages to the location it's stored in in the tar file 
-    # CHANGE PER COMPUTER 
-    JSON_INDEX_PATH = 'wikidump_index.json'
+    JSON_INDEX_PATH = os.getenv("WIKIDUMP_JSON_INDEX_PATH")
     t_start = time.perf_counter()
     print(f"Pipeline started at {datetime.now():%Y-%m-%d %H:%M:%S}")
 
     pipeline = StandardBM25Pipeline(ROOT_DIR,JSON_INDEX_PATH)
     t_loaded = time.perf_counter()
 
-    query = "what is information retreival ?"
+    query = 'The director of the romantic comedy "Big Stone Gap" is based in what New York city?'
     k = 10
     retrived_docs = pipeline.strategy(query=query,k=k)
     t_end = time.perf_counter()
