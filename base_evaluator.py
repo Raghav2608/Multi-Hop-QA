@@ -1,117 +1,321 @@
+"""Evaluation utilities for HotpotQA-style multi-hop question answering.
+
+The evaluator deliberately keeps inference separate from scoring: predictions and
+retrieval traces are saved so metrics/case studies can be reproduced without
+calling the generator again.
+"""
 from __future__ import annotations
 
 import json
+import re
+import string
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, asdict
+from collections import Counter
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
-from retriever.base_retriever import BaseRetriever, RetrievalResult
 from generator.base_generator import BaseGenerator, Response
+from retriever.base_retriever import RetrievalResult
 
 
-# ---------------------------------------------------------------------------
-# data containers
-# ---------------------------------------------------------------------------
-
+# one question from the dataset, frozen so nothing can edit the gold answer mid run
 @dataclass(frozen=True)
 class Example:
-    """one dataset item for a single question"""
     id: str
     question: str
     answer: str
+    # dataset specific extras (supporting_facts, context, type, level for hotpot), kept in a dict so other datasets can reuse this class
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+# everything we learn about one question in a run, becomes one line of records.jsonl so it's the thing to open when a score looks weird
 @dataclass
 class EvalRecord:
-    """everything we record for ONE question, saving to disk so we can
-    re-score, pick case studies for report without re-calling the LLM"""
     example_id: str
     question: str
     gold: str
-    prediction: str
+    prediction: str = ""
+    # the passages the generator actually saw (empty when k=0 or retrieval failed)
     retrieved: list[RetrievalResult] = field(default_factory=list)
+    # both sp lists use hotpot's [[wiki_title, sentence_index], ...] format
+    predicted_supporting_facts: list[list[Any]] = field(default_factory=list)
+    gold_supporting_facts: list[list[Any]] = field(default_factory=list)
+    example_metadata: dict[str, Any] = field(default_factory=dict)
+    # stays None if everything worked, otherwise a short string saying what broke
     error: str | None = None
     latency_s: float = 0.0
-    scores: dict[str, float] = field(default_factory=dict)  # filled by score() method 
+    scores: dict[str, float] = field(default_factory=dict)
+    generator_metadata: dict[str, Any] = field(default_factory=dict)
 
-
-# ---------------------------------------------------------------------------
-# base class
-# ---------------------------------------------------------------------------
 
 class BaseEvaluator(ABC):
-    """runs retriever then generator over a dataset and scores the output - still work in progress cos i need final format of response from generator but added abstract methods so we can implement the dataset specific evaluator classes later
-        load_examples()- how to read the dataset file
-        score()- how to score one prediction 
-    """
-
-    def __init__(self,
-                 retriever: BaseRetriever,
-                 generator: BaseGenerator,
-                 k: int = 5,
+    # retriever is typed Any on purpose, it can be a raw bm25/faiss retriever, a ContentGetter (what evaluate_hotpotqa.py passes) or None when k=0
+    def __init__(self, retriever: Any, generator: BaseGenerator, k: int = 5,
                  out_dir: str | Path = "runs/latest"):
+        # k=0 is allowed, it's how we run the no-retrieval ablation
+        if k < 0:
+            raise ValueError("k must be >= 0 (use 0 to disable retrieval)")
         self.retriever = retriever
         self.generator = generator
-        self.k = k                      #k = 0 means "no retrieval" 
+        self.k = k
         self.out_dir = Path(out_dir)
 
-    # ----abstract------------------------------------
-
+    # subclasses decide how to read their dataset and what correct means, the rest of the pipeline is shared here
     @abstractmethod
-    def load_examples(self, path: str, limit: int | None = None) -> list[Example]:
-        """opens file and returns one exampleper question."""
+    def load_examples(self, path: str | Path, limit: int | None = None) -> list[Example]:
+        raise NotImplementedError
 
     @abstractmethod
     def score(self, example: Example, record: EvalRecord) -> dict[str, float]:
-        """gets the gold answer and the prediction, returns a dict of scores"""
-
-    # ------parts that use my response assumptions--------------------------
+        raise NotImplementedError
 
     def extract_answer(self, response: Response) -> str:
-        """we will need to change this if the generator returns a different format than the one i've assumed here, but for now it just returns the 'answer' field of the response body"""
+        # llm generator returns {"answer": ...} but the extractive ones (deberta/electra/roberta) might return something else, so be flexible
         body = response.body
         if isinstance(body, dict):
             body = body.get("answer", "")
+        if body is None:
+            return ""
         return str(body).strip()
 
-    def aggregate(self, records: list[EvalRecord]) -> dict[str, float]:
-        """mean of every score key over all questions - """
-        n = len(records)
-        keys = {key for r in records for key in r.scores}
-        out = {key: sum(r.scores.get(key, 0.0) for r in records) / n for key in keys}
-        out["n"] = n
-        out["n_errors"] = sum(r.error is not None for r in records)
-        return out
+    def _retrieve(self, question: str) -> list[RetrievalResult]:
+        """Support both the low-level retriever and this repo's ContentGetter.
 
-    # ----main pipeline------------------------------------------------------
+        ContentGetter.retrieve_and_get resolves BM25 document IDs into full
+        Wikipedia RetrievalResult objects, which is what the generators expect.
+        """
+        # no retrieval at all, generator just gets an empty list
+        if self.k == 0:
+            return []
+        # duck typing: only ContentGetter has retrieve_and_get, the plain retrievers only give doc ids without the wiki text
+        if hasattr(self.retriever, "retrieve_and_get"):
+            results = self.retriever.retrieve_and_get(query=question, k=self.k)
+        else:
+            results = self.retriever.retrieve(question, self.k)
+        # retrieve_and_get returns a lazy iterator, so list() forces it to run and lets us loop over it more than once
+        return list(results or [])
+
+    def _supporting_facts_from_response(self, response: Response) -> list[list[Any]]:
+        """Read optional supporting facts from generator metadata/body.
+
+        Accepted format: [[wiki_title, sentence_index], ...]. The current LLM
+        generator does not emit these, so the default is an empty list.
+        """
+        # look in metadata first, then fall back to the body
+        candidates: Any = response.metadata.get("supporting_facts", [])
+        if not candidates and isinstance(response.body, dict):
+            candidates = response.body.get("supporting_facts", [])
+        clean: list[list[Any]] = []
+        if isinstance(candidates, list):
+            for item in candidates:
+                # only keep proper [title, idx] pairs, anything else is junk
+                if isinstance(item, (list, tuple)) and len(item) == 2:
+                    try:
+                        # normalise types so they compare cleanly with the gold ones
+                        clean.append([str(item[0]), int(item[1])])
+                    except (TypeError, ValueError):
+                        # sentence index wasn't a number, just skip it
+                        continue
+        return clean
 
     def evaluate_one(self, example: Example) -> EvalRecord:
-        """retrieve then generate then score for a single question. never raises sp that one bad API call doesn't kill a big run."""
-        record = EvalRecord(example.id, example.question, example.answer, prediction="")
-        start = time.perf_counter()
+        record = EvalRecord(
+            example_id=example.id, question=example.question, gold=example.answer,
+            gold_supporting_facts=example.metadata.get("supporting_facts", []),
+            # drop "context" since it's the huge list of paragraphs hotpot ships with each question and would bloat records.jsonl
+            example_metadata={k: v for k, v in example.metadata.items() if k != "context"},
+        )
+        started = time.perf_counter()
+        response: Response | None = None
         try:
-            if self.k > 0:
-                record.retrieved = self.retriever.retrieve(example.question, self.k)
+            record.retrieved = self._retrieve(example.question)
             response = self.generator.generate(example.question, record.retrieved)
+            # generators don't raise on failure, they return a Response with .error set (llm one does this for no passages or api errors), so leave prediction empty and let it score 0
             if response.error is not None:
                 record.error = str(response.error)
             else:
                 record.prediction = self.extract_answer(response)
-        except Exception as e:                      
-            record.error = f"{type(e).__name__}: {e}"
-        record.latency_s = time.perf_counter() - start
-        record.scores = self.score(example, record)  # scores 0 on errors
+            record.generator_metadata = dict(response.metadata or {})
+            record.predicted_supporting_facts = self._supporting_facts_from_response(response)
+        except Exception as exc:  # one bad question must not terminate a full evaluation
+            record.error = f"{type(exc).__name__}: {exc}"
+        finally:
+            # runs even if something blew up, so latency is always recorded
+            record.latency_s = time.perf_counter() - started
+        # scoring happens outside the timer so latency is just retrieve + generate
+        record.scores = self.score(example, record)
         return record
 
-    def run(self, examples: list[Example], config: dict | None = None) -> dict:
-        """main - evaluate every example, save results, return aggregate metrics."""
-        records = [self.evaluate_one(ex) for ex in examples]
+    @staticmethod
+    def aggregate(records: list[EvalRecord]) -> dict[str, float]:
+        if not records:
+            return {"n": 0, "n_errors": 0}
+        # collect every metric name any record has, so subclasses can add their own
+        keys = sorted({key for record in records for key in record.scores})
+        # plain mean over all records, errored questions count as 0 instead of being dropped so a flaky api can't flatter the numbers
+        metrics = {key: sum(r.scores.get(key, 0.0) for r in records) / len(records)
+                   for key in keys}
+        metrics["n"] = len(records)
+        # check n_errors alongside the scores, a low em might just be api failures
+        metrics["n_errors"] = sum(r.error is not None for r in records)
+        metrics["mean_latency_s"] = sum(r.latency_s for r in records) / len(records)
+        # 1.0 if retrieval was used at all, quick way to tell a k=0 run from a normal one
+        metrics["retrieval_enabled"] = float(any(r.retrieved for r in records))
+        return metrics
+
+    def run(self, examples: list[Example], config: dict[str, Any] | None = None) -> dict[str, float]:
+        # questions run one at a time, slow for the full dev set but keeps rate limits and ordering simple
+        records = [self.evaluate_one(example) for example in examples]
         metrics = self.aggregate(records)
         self.save(records, metrics, config or {})
         return metrics
 
-    # ----output------------------------------------------------------------
-    # ----need to write mehtods to save the results and metrics - this will be my next step - i will also need to write a method to save the predictions in the official format for each dataset, but that will be in the subclass for each dataset
+    def _record_to_json(self, record: EvalRecord) -> dict[str, Any]:
+        # RetrievalResult/Document aren't json friendly so flatten the bits we care about into plain dicts
+        retrieved = []
+        for result in record.retrieved:
+            doc = result.document
+            retrieved.append({
+                "document_id": str(doc.id),
+                # fall back to the id if the wiki record has no title
+                "title": doc.metadata.get("title", str(doc.id)),
+                "url": doc.metadata.get("url"),
+                "score": float(result.score),
+                "text": doc.text,
+            })
+        return {
+            "id": record.example_id, "question": record.question,
+            "gold": record.gold, "prediction": record.prediction,
+            "predicted_supporting_facts": record.predicted_supporting_facts,
+            "gold_supporting_facts": record.gold_supporting_facts,
+            "example_metadata": record.example_metadata,
+            "scores": record.scores, "error": record.error,
+            "latency_s": record.latency_s, "retrieved": retrieved,
+            "generator_metadata": record.generator_metadata,
+        }
+
+    def save(self, records: list[EvalRecord], metrics: dict[str, float],
+             config: dict[str, Any]) -> None:
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        # records.jsonl has one json object per line, easy to grep when digging into failures (includes raw llm output and retrieved passages)
+        with (self.out_dir / "records.jsonl").open("w", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(self._record_to_json(record), ensure_ascii=False) + "\n")
+        with (self.out_dir / "metrics.json").open("w", encoding="utf-8") as f:
+            json.dump(metrics, f, indent=2, ensure_ascii=False)
+        # config is saved with the results so a run can be reproduced, default=str covers things json can't handle like Path objects
+        with (self.out_dir / "config.json").open("w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2, ensure_ascii=False, default=str)
+        self.save_predictions(records, self.out_dir / "predictions.json")
+
+    # predictions format depends on the dataset (hotpot wants answer + sp dicts) so each subclass writes its own
+    @abstractmethod
+    def save_predictions(self, records: list[EvalRecord], path: Path) -> None:
+        raise NotImplementedError
+
+
+# same steps as the official hotpotqa eval script: lowercase, strip punctuation, drop articles, fix whitespace
+def normalize_answer(text: str) -> str:
+    def remove_articles(value: str) -> str:
+        return re.sub(r"\b(a|an|the)\b", " ", value)
+    def white_space_fix(value: str) -> str:
+        return " ".join(value.split())
+    def remove_punc(value: str) -> str:
+        return "".join(ch for ch in value if ch not in set(string.punctuation))
+    return white_space_fix(remove_articles(remove_punc(str(text).lower())))
+
+
+def answer_exact_match(prediction: str, gold: str) -> float:
+    # 1.0 or 0.0 after normalising both sides ("The Chief of Protocol" == "chief of protocol")
+    return float(normalize_answer(prediction) == normalize_answer(gold))
+
+
+def answer_f1(prediction: str, gold: str) -> float:
+    pred_tokens = normalize_answer(prediction).split()
+    gold_tokens = normalize_answer(gold).split()
+    # if either side is empty it's only right when both are empty, which is also what an errored question (prediction = "") ends up with
+    if not pred_tokens or not gold_tokens:
+        return float(pred_tokens == gold_tokens)
+    # Counter & Counter is multiset overlap so repeated words only count as often as they appear on both sides
+    common = Counter(pred_tokens) & Counter(gold_tokens)
+    overlap = sum(common.values())
+    if overlap == 0:
+        return 0.0
+    precision, recall = overlap / len(pred_tokens), overlap / len(gold_tokens)
+    return 2 * precision * recall / (precision + recall)
+
+
+def supporting_fact_scores(predicted: Iterable[Iterable[Any]],
+                           gold: Iterable[Iterable[Any]]) -> tuple[float, float, float]:
+    # compare as sets of (title, sentence_idx) so order and duplicates don't matter, malformed entries get skipped by the len check
+    pred_set = {(str(x[0]), int(x[1])) for x in predicted if len(x) == 2}
+    gold_set = {(str(x[0]), int(x[1])) for x in gold if len(x) == 2}
+    # either side empty means no overlap, which is why the llm generator (no predicted sp) gets ~0 on sp and joint metrics, see the readme
+    if not pred_set or not gold_set:
+        return float(pred_set == gold_set), 0.0, 0.0
+    overlap = len(pred_set & gold_set)
+    precision, recall = overlap / len(pred_set), overlap / len(gold_set)
+    # returns (exact match, precision, recall), f1 gets worked out in score()
+    return float(pred_set == gold_set), precision, recall
+
+
+class HotpotQAEvaluator(BaseEvaluator):
+    """Evaluator for HotpotQA's JSON development set."""
+    def load_examples(self, path: str | Path, limit: int | None = None) -> list[Example]:
+        with Path(path).open(encoding="utf-8") as f:
+            data = json.load(f)
+        # dev file is one big json list, not jsonl
+        if not isinstance(data, list):
+            raise ValueError("HotpotQA input must be a JSON list of examples")
+        # limit is just for smoke tests (--limit 20), slices the first n questions
+        if limit is not None:
+            if limit < 0:
+                raise ValueError("limit must be >= 0")
+            data = data[:limit]
+        examples = []
+        for item in data:
+            # fail early with a clear message rather than a keyerror deep in the run
+            for required in ("_id", "question", "answer"):
+                if required not in item:
+                    raise ValueError(f"HotpotQA example is missing required field {required!r}")
+            # keep the optional fields if present, "type" (bridge/comparison) and "level" are handy for breaking results down later
+            metadata = {k: item[k] for k in ("supporting_facts", "context", "type", "level") if k in item}
+            examples.append(Example(str(item["_id"]), str(item["question"]), str(item["answer"]), metadata))
+        return examples
+
+    def score(self, example: Example, record: EvalRecord) -> dict[str, float]:
+        em = answer_exact_match(record.prediction, example.answer)
+        f1 = answer_f1(record.prediction, example.answer)
+        gold_sp = example.metadata.get("supporting_facts", [])
+        sp_em, sp_precision, sp_recall = supporting_fact_scores(
+            record.predicted_supporting_facts, gold_sp
+        )
+        sp_f1 = (2 * sp_precision * sp_recall / (sp_precision + sp_recall)
+                 if sp_precision + sp_recall else 0.0)
+        # joint metrics follow the official hotpot script: multiply answer and sp scores so you only get credit when both are right, f1 comes from joint precision/recall
+        joint_em = em * sp_em
+        joint_precision = em * sp_precision
+        joint_recall = em * sp_recall
+        joint_f1 = (2 * joint_precision * joint_recall / (joint_precision + joint_recall)
+                    if joint_precision + joint_recall else 0.0)
+        return {
+            "answer_em": em, "answer_f1": f1,
+            "supporting_fact_em": sp_em, "supporting_fact_precision": sp_precision,
+            "supporting_fact_recall": sp_recall, "supporting_fact_f1": sp_f1,
+            "joint_em": joint_em, "joint_f1": joint_f1,
+            "joint_precision": joint_precision, "joint_recall": joint_recall,
+        }
+
+    def save_predictions(self, records: list[EvalRecord], path: Path) -> None:
+        # Matches HotpotQA's submission/evaluation structure. The current
+        # generator supplies answer strings only; supporting facts are empty
+        # unless a future generator returns them in its metadata/body.
+        output = {
+            "answer": {r.example_id: r.prediction for r in records},
+            "sp": {r.example_id: r.predicted_supporting_facts for r in records},
+        }
+        # this file can go straight into the official eval script as a cross-check
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(output, f, ensure_ascii=False, indent=2)
