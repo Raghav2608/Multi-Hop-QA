@@ -27,9 +27,8 @@ class ContentGetter():
     def retrieve_and_get(self,query:str, k:int=10) -> list[WikiRecord]:
         retrieved_docs = self.retriever.retrieve(query=query,k=k)
         indexed_docs = [self.wiki_index.get_by_id(r.document) for r in retrieved_docs]
-        indexed_docs = records_to_results(indexed_docs,
-                                          scores=[r.score for r in retrieved_docs])
-        return indexed_docs
+        return records_to_results(indexed_docs,
+                                scores=[r.score for r in retrieved_docs])
 
 if __name__ == "__main__":
     from pathlib import Path

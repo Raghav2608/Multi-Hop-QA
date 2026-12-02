@@ -7,6 +7,7 @@ from urllib.parse import unquote
 from collections import defaultdict
 from wikidump_loader.index_wikidump import WikiIndex
 LINK_RE = re.compile(r'<a href="([^"]+)">(.*?)</a>')
+
 def norm(t):
     return unquote(t).replace("_", " ").strip().lower()
 
