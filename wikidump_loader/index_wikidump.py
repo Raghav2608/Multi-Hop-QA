@@ -9,7 +9,7 @@ from typing import Optional
 from dataclasses import dataclass, field
 from retriever.base_retriever import RetrievalResult, Document
 from typing import Iterable, Iterator
-
+import urllib.parse
 """
 JSON index for lookup by id, URL in the HotpotQA Wikipedia dump.
 This file features a class for creating and loading a JSON index for finding specific
@@ -51,6 +51,12 @@ _ID_RE = re.compile(r'(?<!\\)"id":\s*(\d+)')
 _URL_ID_RE = re.compile(r'(?<!\\)"url":\s*"[^"]*curid=(\d+)')
 
 #  --- Utility Functions ---
+_HREF_RE = re.compile(r'<a\s+href="([^"]+)">')
+
+def normalize_title(title: str) -> str:
+    """Decode URL-encoding, replace underscores, and lowercase for reliable matching."""
+    decoded = urllib.parse.unquote(title)
+    return decoded.replace("_", " ").strip().lower()
 
 
 def _as_paragraphs(value):
@@ -131,6 +137,21 @@ class WikiRecord:
     def to_retrieval_result(self, score: float = 0.0) -> RetrievalResult:
         return RetrievalResult(document=self.to_document(), score=score)
 
+    @property
+    def out_links(self) -> list[str]:
+        """Extract unique normalized target titles from text_with_links."""
+        if not self.text_with_links:
+            return []
+        seen = set()
+        links = []
+        for para in self.text_with_links:
+            for sentence in para:
+                for raw_href in _HREF_RE.findall(sentence):
+                    norm = normalize_title(raw_href)
+                    if norm and norm not in seen:
+                        seen.add(norm)
+                        links.append(norm)
+        return links
 
 def records_to_results(
     records: Iterable[WikiRecord],
@@ -161,46 +182,40 @@ class WikiIndex:
         # Maps wiki IDs to [list index of file in self.files, line index of wiki record]
         self.ids: dict[str, list[int]] = data["ids"]
         # Caching
+        self.titles: dict[str, int] = data.get("titles", {})
         self._lines = lru_cache(maxsize=cache_files)(self._read_lines)
 
     @classmethod
     def build(cls, root_dir: str, index_path: str, verbose: bool = True):
-        """
-        In the wikidump tar file, scan every inner .bz2 file once and
-        write it into the wikidump JSON index
-
-        ONLY need to be used once!
-        """
         root = Path(root_dir)
         bz2_paths = sorted(root.glob("*/wiki_*.bz2"))
         if not bz2_paths:
-            raise FileNotFoundError(
-                f"No */wiki_*.bz2 files under {root}. Unpack the outer archive first (un-tar)."
-            )
+            raise FileNotFoundError(f"No */wiki_*.bz2 files under {root}.")
 
-        files, ids = [], {}
+        files, ids, titles = [], {}, {}
         for file_idx, path in enumerate(bz2_paths):
             files.append(path.relative_to(root).as_posix())
-            # For each bz2 file
             with bz2.open(path, "rt", encoding="utf-8") as f:
-                # For each wiki record
                 for line_no, line in enumerate(f):
                     if not line.strip():
                         continue
-
-                    page_id = extract_id(line)
+                    # Parse minimal fields or use regex for title + id
+                    rec = json.loads(line)
+                    page_id = int(rec["id"])
                     ids[str(page_id)] = [file_idx, line_no]
-            if verbose and (
-                (file_idx + 1) % 500 == 0 or file_idx + 1 == len(bz2_paths)
-            ):
-                print(
-                    f"indexed {file_idx + 1:,}/{len(bz2_paths):,} files, {len(ids):,} articles"
-                )
+                    titles[normalize_title(rec["title"])] = page_id
 
-        data = {"url_template": URL_TEMPLATE, "files": files, "ids": ids}
+            if verbose and ((file_idx + 1) % 500 == 0 or file_idx + 1 == len(bz2_paths)):
+                print(f"indexed {file_idx + 1:,}/{len(bz2_paths):,} files")
 
+        data = {
+            "url_template": URL_TEMPLATE,
+            "files": files,
+            "ids": ids,
+            "titles": titles,
+        }
         with open(index_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, separators=(",", ":"), indent=1)
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         return cls(root_dir, data)
 
     @classmethod
@@ -249,7 +264,14 @@ class WikiIndex:
         """
         with bz2.open(self.root / self.files[file_idx], "rt", encoding="utf-8") as f:
             return tuple(f.readlines())
-
+    
+    def iter_records(self) -> Iterator[WikiRecord]:
+            """Stream all records sequentially without polluting the LRU cache."""
+            for rel_path in self.files:
+                with bz2.open(self.root / rel_path, "rt", encoding="utf-8") as f:
+                    for line in f:
+                        if line.strip():
+                            yield WikiRecord.from_json(line)
 
 if __name__ == "__main__":
     if INDEX_PATH.exists():
