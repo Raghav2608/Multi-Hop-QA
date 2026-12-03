@@ -6,3 +6,11 @@ pyserini
 faiss-cpu
 transformers
 accelerate
+# for a CUDA build, install torch from https://pytorch.org first; pip then keeps it
+torch
+numpy
+scipy
+# notebooks
+pandas
+matplotlib
+ipykernel

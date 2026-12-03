@@ -227,3 +227,5 @@ wikidump_index.json
 
 # downloaded HotpotQA dev files
 data/
+# HotpotQA train set (~566 MB)
+hotpot_train_v1.json
