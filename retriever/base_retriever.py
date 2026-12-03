@@ -27,11 +27,12 @@ class BaseRetriever(ABC):
     _searcher : ClassVar = None
 
     def retrieve(self,
-        query: str,
-        k: int = 5) -> list[RetrievalResult]:
+        *args: Any, 
+        **kwargs: Any
+        ) -> list[RetrievalResult]:
         """config checking retrieval for error handling in each retriever"""
         self._check_config()
-        return self._retrieve(query=query,k=k)
+        return self._retrieve(*args, **kwargs)
 
     def _check_config(self):
         if self._searcher is None:
@@ -46,13 +47,10 @@ class BaseRetriever(ABC):
     @abstractmethod
     def _retrieve(
         self,
-        query: str,
-        k: int = 5
+        *args: Any, 
+        **kwargs: Any
     ) -> list[RetrievalResult]:
         """Return the top-k results for `query`, sorted by descending score.
-
-        `exclude_ids` lets a multi-hop loop avoid re-fetching documents it
-        has already collected on earlier hops.
         """
 
     def retrieve_batch(

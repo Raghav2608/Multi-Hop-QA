@@ -8,7 +8,7 @@ from scipy.sparse import csr_matrix, load_npz, save_npz
 
 from .base_retriever import BaseRetriever, Document, NoDocumentsException, RetrievalResult
 from wikidump_loader.index_wikidump import WikiIndex
-
+import pickle
 
 def build_hyperlink_graph(
     wiki_index: WikiIndex,
@@ -57,7 +57,6 @@ def build_hyperlink_graph(
     save_npz(output_dir / "wiki_graph.npz", adj_matrix)
     np.save(output_dir / "node_ids.npy", np.array(sorted_ids, dtype=np.int64))
 
-
 class WikiHyperlinkGraph:
     def __init__(self, graph_dir: Path):
         self.adj = load_npz(graph_dir / "wiki_graph.npz")
@@ -78,17 +77,13 @@ class WikiHyperlinkGraph:
     def expand_hop(
         self,
         seed_results: Sequence[RetrievalResult],
-        depth: int = 1,
         include_in_links: bool = False,
         exclude_ids: Optional[set[str]] = None,
     ) -> list[RetrievalResult]:
         """
-        Breadth-first hyperlink expansion up to `depth` hops from `seed_results`.
+        Expand 1-hop neighbors from `seed_results`.
         Returns unique newly discovered neighbor RetrievalResults with score=0.0.
         """
-        if depth < 1:
-            return []
-
         visited_indices: set[int] = set()
         if exclude_ids:
             for doc_id in exclude_ids:
@@ -96,38 +91,30 @@ class WikiHyperlinkGraph:
                 if idx is not None:
                     visited_indices.add(idx)
 
-        frontier: list[int] = []
+        seed_indices: list[int] = []
         for res in seed_results:
             idx = self.doc_id_to_idx.get(res.document.id)
             if idx is not None and idx not in visited_indices:
                 visited_indices.add(idx)
-                frontier.append(idx)
+                seed_indices.append(idx)
 
         expanded: list[RetrievalResult] = []
+        for src_idx in seed_indices:
+            neighbor_indices = self._out_neighbor_indices(src_idx)
+            if include_in_links:
+                neighbor_indices.extend(self._in_neighbor_indices(src_idx))
 
-        for _ in range(depth):
-            next_frontier: list[int] = []
-            for src_idx in frontier:
-                neighbor_indices = self._out_neighbor_indices(src_idx)
-                if include_in_links:
-                    neighbor_indices.extend(self._in_neighbor_indices(src_idx))
-
-                for dst_idx in neighbor_indices:
-                    if dst_idx not in visited_indices:
-                        visited_indices.add(dst_idx)
-                        next_frontier.append(dst_idx)
-                        expanded.append(
-                            RetrievalResult(
-                                document=Document(id=self.node_ids[dst_idx], text=""),
-                                score=0.0,
-                            )
+            for dst_idx in neighbor_indices:
+                if dst_idx not in visited_indices:
+                    visited_indices.add(dst_idx)
+                    expanded.append(
+                        RetrievalResult(
+                            document=Document(id=self.node_ids[dst_idx]),
+                            score=0.0,
                         )
-            frontier = next_frontier
-            if not frontier:
-                break
+                    )
 
         return expanded
-
 
 class HyperlinkRetriever(BaseRetriever):
     """
@@ -145,7 +132,6 @@ class HyperlinkRetriever(BaseRetriever):
         self.graph_dir = Path(graph_dir)
         self.wiki_index = wiki_index
         self.include_in_links = include_in_links
-        self._searcher: Optional[WikiHyperlinkGraph] = None
 
     def index(self, documents: Optional[Sequence[Document]] = None) -> None:
         """
@@ -171,26 +157,32 @@ class HyperlinkRetriever(BaseRetriever):
 
     def _retrieve(
         self,
-        documents: Sequence[RetrievalResult] | Sequence[Document] | str,
-        k: Optional[int] = 5,
-        depth: int = 1,
+        documents: Sequence[RetrievalResult] | Sequence[Document],
         exclude_ids: Optional[set[str]] = None,
     ) -> list[RetrievalResult]:
         # Normalize input into list[RetrievalResult]
-        if isinstance(documents, str):
-            seeds = [RetrievalResult(document=Document(id=documents, text=""), score=0.0)]
-        elif documents and isinstance(documents[0], Document):
+
+        if documents and isinstance(documents[0], Document):
             seeds = [RetrievalResult(document=doc, score=0.0) for doc in documents]  # type: ignore[arg-type]
         else:
             seeds = list(documents)  # type: ignore[arg-type]
 
         results = self._searcher.expand_hop(
             seed_results=seeds,
-            depth=depth,
             include_in_links=self.include_in_links,
             exclude_ids=exclude_ids,
         )
-        return results[:k] if k is not None else results
+        return results
 
 
 # hyperlink retreival re-ranker to find the best K lowkey
+
+if __name__ == "__main__":
+    ROOT = Path(r"D:\Datasets\hotpotQA")
+    DUMP_DIR = ROOT / "enwiki-20171001-pages-meta-current-withlinks-processed"
+    INDEX_PATH = ROOT / "wikidump_index.json"
+    GRAPH_DIR = ROOT / "graph_dir"
+
+    index = WikiIndex.build(DUMP_DIR) # rebuild the index with an extra bomboclat 
+    retriever  = HyperlinkRetriever(graph_dir=GRAPH_DIR,wiki_index=index)
+    
