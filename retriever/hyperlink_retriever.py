@@ -179,7 +179,7 @@ class HyperlinkRetriever(BaseRetriever):
 # hyperlink retreival re-ranker to find the best K lowkey
 
 if __name__ == "__main__":
-    # run via 
+    # run via `python -m retriever.hyperlink_retriever` due to import issues!
     
     # When run directly as a script, put the repo root on sys.path so top-level
     # packages (`retriever`, `wikidump_loader`, ...) resolve.
