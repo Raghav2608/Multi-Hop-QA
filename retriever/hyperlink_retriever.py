@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
 import numpy as np
 from scipy.sparse import csr_matrix, load_npz, save_npz
 
-from .base_retriever import BaseRetriever, Document, NoDocumentsException, RetrievalResult
+from retriever.base_retriever import BaseRetriever, Document, NoDocumentsException, RetrievalResult
 from wikidump_loader.index_wikidump import WikiIndex
 import pickle
 
@@ -178,11 +179,22 @@ class HyperlinkRetriever(BaseRetriever):
 # hyperlink retreival re-ranker to find the best K lowkey
 
 if __name__ == "__main__":
-    ROOT = Path(r"D:\Datasets\hotpotQA")
-    DUMP_DIR = ROOT / "enwiki-20171001-pages-meta-current-withlinks-processed"
-    INDEX_PATH = ROOT / "wikidump_index.json"
+    # run via 
+    
+    # When run directly as a script, put the repo root on sys.path so top-level
+    # packages (`retriever`, `wikidump_loader`, ...) resolve.
+    if not __package__:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        
+    from dotenv import load_dotenv 
+    import os 
+    load_dotenv()
+
+    ROOT = Path(r"C:\Users\ROG\Multi-Hop-QA")
+    # DUMP_DIR = ROOT / "enwiki-20171001-pages-meta-current-withlinks-processed"
+    # INDEX_PATH = ROOT / "wikidump_index.json"
     GRAPH_DIR = ROOT / "graph_dir"
 
-    index = WikiIndex.build(DUMP_DIR) # rebuild the index with an extra bomboclat 
+    index = WikiIndex.build(os.getenv("PP_WIKIDUMP_PATH"), os.getenv("WIKIDUMP_JSON_INDEX_PATH")) # rebuild the index with an extra bomboclat 
     retriever  = HyperlinkRetriever(graph_dir=GRAPH_DIR,wiki_index=index)
     
