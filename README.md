@@ -101,6 +101,95 @@ and saves this mapping to `WIKIDUMP_JSON_INDEX_PATH`:
 
 `ids` maps a page id to `[index into files, line number]`. Build it from the repo root with:
 
+
+## Hyperlink Graph & Retriever
+
+The hyperlink retriever performs multi-hop retrieval by following Wikipedia links. Given a set of seed articles (for example, the top results from a first-hop text retriever), it returns the articles they link to. The links come from the HotpotQA Wikipedia dump (`enwiki-20171001-pages-meta-current-withlinks-processed`).
+
+### How it works
+
+```
+HotpotQA dump (.bz2)  ──►  WikiIndex  ──►  build_hyperlink_graph  ──►  wiki_graph.npz + node_ids.npy
+                                                                              │
+                          seed documents  ──►  HyperlinkRetriever  ◄──────────┘
+                                                      │
+                                              1-hop neighbours
+```
+
+#### 1. Link extraction (`WikiRecord.out_links`)
+
+In this dump, links are stored **inline** in each record's `text` field as HTML anchors, for example:
+
+```
+Anarchism is a <a href="political%20philosophy">political philosophy</a> that ...
+```
+
+`WikiRecord.out_links` scans every sentence of every paragraph with a regex and returns the unique link targets. Each target goes through `normalize_title`, which:
+
+1. strips any `#section` anchor,
+2. URL-decodes the href (`%20` → space, `%28` → `(`),
+3. replaces underscores with spaces,
+4. strips whitespace and lowercases.
+
+`WikiIndex.build` applies the same `normalize_title` to every article title when it builds the `titles` lookup. Because both sides are normalised the same way, link targets and titles can be matched by direct dictionary lookup, even though raw hrefs often differ from the real title in case or encoding.
+
+> The same inline anchors also appear in `text`, so `WikiRecord.full_text` strips the `<a>` tags before text is used for indexing or embedding.
+
+#### 2. Graph construction (`build_hyperlink_graph`)
+
+The graph is a directed adjacency matrix in SciPy CSR format, where an edge `u → v` means article `u` links to article `v`.
+
+- Nodes are article ids, sorted ascending. Matrix row/column `i` corresponds to `node_ids[i]`.
+- For each record, each link target is looked up in `title_to_idx` (normalised title → node index).
+- Skipped: red links and links to pages not in the dump or corpus, self-loops, and duplicate edges.
+- If `corpus_ids` is given, the graph is restricted to those articles. Otherwise it covers the whole dump.
+
+Two files are written to `graph_dir`:
+
+| File | Contents |
+|---|---|
+| `wiki_graph.npz` | CSR adjacency matrix (`uint8`, shape `n × n`) |
+| `node_ids.npy` | Sorted article ids (`int64`), mapping matrix index → article id |
+
+Building iterates over every record in the dump (thousands of compressed files), so it is slow. It only needs to be done once.
+
+#### 3. Retrieval (`WikiHyperlinkGraph.expand_hop`)
+
+At load time the retriever keeps both the adjacency matrix and its transpose in CSR form. Out-neighbours of a node are read directly from `indices[indptr[i]:indptr[i+1]]`, and in-neighbours (articles that link *to* it) from the transpose.
+
+`expand_hop(seed_results, include_in_links=False, exclude_ids=None)`:
+
+1. Maps each seed document id to a node index. Seeds not in the graph are ignored.
+2. Collects each seed's out-neighbours, plus in-neighbours if `include_in_links=True`.
+3. Returns each newly discovered article once, as a `RetrievalResult` with `score=0.0`.
+4. Seeds and anything in `exclude_ids` are never returned.
+
+Scores are `0.0` because graph traversal is unweighted. Ranking the expanded candidates (for example with a text retriever or re-ranker) is a separate step.
+
+### Usage
+
+```python
+from pathlib import Path
+from wikidump_loader.index_wikidump import WikiIndex
+from retriever.hyperlink_retriever import HyperlinkRetriever
+
+index = WikiIndex.load(DUMP_DIR, INDEX_PATH)           # or WikiIndex.build(...) the first time
+retriever = HyperlinkRetriever(graph_dir=Path("graph_dir"), wiki_index=index)
+
+retriever.index()   # loads the graph from graph_dir, or builds it on first run
+neighbours = retriever._retrieve(seed_documents)       # seeds: list[Document] or list[RetrievalResult]
+```
+
+Document ids are strings (for example `"12"`), matching `node_ids`.
+
+### Notes and limitations
+
+- **Rebuilding.** `index()` skips the build if `wiki_graph.npz` and `node_ids.npy` already exist. Delete both files from `graph_dir` to force a rebuild, for example after changing link extraction or normalisation.
+- **Unresolved links.** Links to redirects and to pages not in the dump cannot be matched by title and are dropped. After normalisation this is a small share of links.
+- **Casefolding collisions.** Lowercasing makes a very small number of distinct titles collide, and the later one wins in the `titles` map.
+- **Hop scope.** `expand_hop` is a single hop. For multiple hops, feed the output back in as seeds, passing earlier results in `exclude_ids` to avoid revisiting articles.
+
+
 ```bash
 python -c "from dotenv import load_dotenv; load_dotenv(); import os; from wikidump_loader.index_wikidump import WikiIndex; WikiIndex.build(os.getenv('PP_WIKIDUMP_PATH'), os.getenv('WIKIDUMP_JSON_INDEX_PATH'))"
 ```
