@@ -8,7 +8,7 @@ from typing import Any, Sequence, ClassVar
 @dataclass(frozen=True)
 class Document:
     id: str
-    text: str
+    text: str = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

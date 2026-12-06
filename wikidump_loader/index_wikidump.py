@@ -51,7 +51,7 @@ _ID_RE = re.compile(r'(?<!\\)"id":\s*(\d+)')
 _URL_ID_RE = re.compile(r'(?<!\\)"url":\s*"[^"]*curid=(\d+)')
 
 #  --- Utility Functions ---
-_HREF_RE = re.compile(r'<a\s+href="([^"]+)">')
+_HREF_RE = re.compile(r'<a\s+[^>]*?href="([^"]+)"')
 
 def normalize_title(title: str) -> str:
     """Decode URL-encoding, replace underscores, and lowercase for reliable matching."""
@@ -139,15 +139,17 @@ class WikiRecord:
 
     @property
     def out_links(self) -> list[str]:
-        """Extract unique normalized target titles from text_with_links."""
-        if not self.text_with_links:
+        """Unique normalized link targets, parsed from the inline <a href> tags in `text`."""
+        source = self.text_with_links or self.text
+        if not source:
             return []
-        seen = set()
-        links = []
-        for para in self.text_with_links:
+        seen: set[str] = set()
+        links: list[str] = []
+        for para in source:
             for sentence in para:
                 for raw_href in _HREF_RE.findall(sentence):
-                    norm = normalize_title(raw_href)
+                    # raw '#' marks a section anchor; strip it before decoding
+                    norm = normalize_title(raw_href.split("#", 1)[0])
                     if norm and norm not in seen:
                         seen.add(norm)
                         links.append(norm)
