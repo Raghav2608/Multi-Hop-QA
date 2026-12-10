@@ -1,0 +1,293 @@
+from __future__ import annotations
+import copy
+import random
+from typing import Dict, List, Set, Tuple
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.data import Dataset, DataLoader
+
+from pipeline.aiso_agent import AISOAgent
+from pipeline.aiso_env import AISOEnvironment, Action
+from pipeline.aiso_oracle import ModelBasedOracle
+from wikidump_loader.index_wikidump import WikiIndex, WikiRecord
+
+
+def list_mle_loss(scores: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+    """
+    Eq. (6): ListMLE negative log-likelihood of the ground-truth permutation.
+    `scores`: [N], `labels`: [N] where gold=1.0, [NONE]=0.5, negative=0.0.
+    """
+    sorted_indices = torch.argsort(labels, descending=True)
+    sorted_scores = scores[sorted_indices]
+
+    # Cumulative logsumexp from bottom to top of the ground-truth ranking
+    rev_scores = torch.flip(sorted_scores, dims=[0])
+    rev_logcumsumexp = torch.logcumsumexp(rev_scores, dim=0)
+    logcumsumexp = torch.flip(rev_logcumsumexp, dims=[0])
+
+    return torch.sum(logcumsumexp - sorted_scores)
+
+
+class AISOBeliefDataset(Dataset):
+    """
+    Samples one belief state b = <q, C> per question each epoch (Section 3.3).
+    """
+
+    def __init__(
+        self,
+        examples: List[Dict],  # [{"question": str, "gold_ids": List[str], "answer": str}, ...]
+        wiki_index: WikiIndex,
+        env: AISOEnvironment,
+        oracle: ModelBasedOracle,
+    ):
+        self.examples = examples
+        self.wiki_index = wiki_index
+        self.env = env
+        self.oracle = oracle
+
+    def __len__(self) -> int:
+        return len(self.examples)
+
+    def _sample_negatives(
+        self, question: str, gold_ids: Set[str], num_neg: int
+    ) -> List[WikiRecord]:
+        if num_neg == 0:
+            return []
+
+        neg_pool: List[str] = [] 
+        for func in ("fs", "fd", "fl"):
+            if func in ("fs", "fd"):
+                ranked = self.env._populate_list(Action(func, question))
+                neg_pool.extend([doc_id for doc_id in ranked[:20] if doc_id not in gold_ids])
+
+        if not neg_pool:
+            return []
+
+        chosen_ids = random.sample(list(set(neg_pool)), k=min(num_neg, len(set(neg_pool))))
+        records = []
+        for doc_id in chosen_ids:
+            rec = self.wiki_index.get_by_id(type("Doc", (), {"id": doc_id})())
+            if rec is not None:
+                records.append(rec)
+        return records
+
+    def __getitem__(self, idx: int) -> Dict:
+        ex = self.examples[idx]
+        question: str = ex["question"]
+        gold_ids: List[str] = ex["gold_ids"]
+        gold_set = set(gold_ids)
+        answer: str = ex["answer"]
+
+        # 1. Uniformly sample a subset of gold supporting passages (can be empty)
+        k_gold = random.randint(0, len(gold_ids))
+        sampled_gold_ids = random.sample(gold_ids, k=k_gold)
+
+        candidates: List[WikiRecord] = []
+        for gid in sampled_gold_ids:
+            rec = self.wiki_index.get_by_id(type("Doc", (), {"id": gid})())
+            if rec is not None:
+                candidates.append(rec)
+
+        # 2. Inject 0~2 top-ranked negative passages
+        num_neg = random.randint(0, 2)
+        candidates.extend(self._sample_negatives(question, gold_set, num_neg))
+
+        # 3. Shuffle so index 0 acts as observation o_t and rest act as E_{t-1}
+        random.shuffle(candidates)
+
+        return {
+            "question": question,
+            "candidates": candidates,
+            "gold_set": gold_set,
+            "answer": answer,
+        }
+
+
+def compute_step_losses(
+    agent: AISOAgent,
+    sample: Dict,
+    oracle: ModelBasedOracle,
+    device: torch.device,
+) -> torch.Tensor:
+    """
+    Computes joint loss L = L_phi + L_l + L_o + L_pi for a single sampled belief state.
+    """
+    question: str = sample["question"]
+    candidates: List[WikiRecord] = sample["candidates"]
+    gold_set: Set[str] = sample["gold_set"]
+    gold_answer: str = sample["answer"]
+
+    text, kept = agent.format_belief_input(question, candidates)
+    inputs = agent.tokenizer(
+        text,
+        max_length=agent.max_len,
+        truncation=True,
+        return_tensors="pt",
+    ).to(device)
+
+    input_ids = inputs["input_ids"][0]
+    none_pos = int((input_ids == agent.none_token_id).nonzero(as_tuple=True)[0][0].item())
+    sop_positions = (input_ids == agent.sop_token_id).nonzero(as_tuple=True)[0]
+
+    # --- 1. Belief Loss (L_phi) ---
+    belief_hidden = agent.belief_encoder(**inputs).last_hidden_state[0]
+    none_score = agent.belief_scorer(belief_hidden[none_pos]).squeeze(-1)
+
+    belief_scores = [none_score]
+    belief_labels = [0.5]  # Pseudo-passage p_0 threshold label = 0.5 (Section 3.3)
+
+    for i, p in enumerate(kept):
+        if i >= len(sop_positions):
+            break
+        score = agent.belief_scorer(belief_hidden[sop_positions[i]]).squeeze(-1)
+        belief_scores.append(score)
+        belief_labels.append(1.0 if p.id in gold_set else 0.0)
+
+    loss_phi = list_mle_loss(
+        torch.stack(belief_scores),
+        torch.tensor(belief_labels, device=device),
+    )
+
+    # --- 2. Policy Encoder Forward ---
+    policy_hidden = agent.policy_encoder(**inputs).last_hidden_state[0]
+    v_cls = policy_hidden[0]
+    v_none = policy_hidden[none_pos]
+
+    # --- 3. Answer Extraction Loss (L_o) ---
+    qa_logits = agent.qa_outputs(policy_hidden)  # [L, 2]
+    start_logits, end_logits = qa_logits[:, 0], qa_logits[:, 1]
+
+    # Find answer token span if all gold passages are present in `kept`
+    kept_ids = {p.id for p in kept}
+    target_start, target_end = none_pos, none_pos
+    if gold_set.issubset(kept_ids):
+        ans_tokens = agent.tokenizer.encode(gold_answer, add_special_tokens=False)
+        ids_list = input_ids.tolist()
+        for idx in range(len(ids_list) - len(ans_tokens) + 1):
+            if ids_list[idx : idx + len(ans_tokens)] == ans_tokens:
+                target_start = idx
+                target_end = idx + len(ans_tokens) - 1
+                break
+
+    loss_o = 0.5 * (
+        F.cross_entropy(start_logits.unsqueeze(0), torch.tensor([target_start], device=device))
+        + F.cross_entropy(end_logits.unsqueeze(0), torch.tensor([target_end], device=device))
+    )
+
+    # --- 4. Link Classifier Loss (L_l) ---
+    link_candidates: List[Tuple[str, torch.Tensor]] = [("[NONE]", v_none)]
+    target_link_idx = 0
+    missing_gold = gold_set - kept_ids
+
+    for i, p in enumerate(kept):
+        if i < len(sop_positions):
+            link_candidates.append((p.id, policy_hidden[sop_positions[i]]))
+            # Label with a passage that links to a missing gold passage
+            if missing_gold and hasattr(p, "out_links"):
+                if any(link in missing_gold for link in p.out_links):
+                    target_link_idx = len(link_candidates) - 1
+
+    link_vecs = torch.stack([vec for _, vec in link_candidates], dim=0)
+    link_logits = agent.link_scorer(link_vecs).squeeze(-1)
+    loss_l = F.cross_entropy(
+        link_logits.unsqueeze(0), torch.tensor([target_link_idx], device=device)
+    )
+
+    # --- 5. Action Policy Imitation Loss (L_pi) ---
+    # Construct narrowed action space A_tilde = {<fs, us>, <fd, ud>, <fl, ul>, <fo, uo>}
+    u_s, v_us = question, v_none
+    if kept:
+        top_p = kept[0]
+        u_d = f"{question} {top_p.title} {top_p.text}"
+        v_ud = policy_hidden[sop_positions[0]] if len(sop_positions) > 0 else v_none
+    else:
+        u_d, v_ud = question, v_none
+
+    best_link_idx = int(torch.argmax(link_logits).item())
+    u_l, v_ul = link_candidates[best_link_idx]
+
+    o_start = int(torch.argmax(start_logits).item())
+    o_end = int(torch.argmax(end_logits).item())
+    if o_start == none_pos or o_end < o_start:
+        u_o, v_uo = "[NONE]", v_none
+    else:
+        u_o = agent.tokenizer.decode(input_ids[o_start : o_end + 1], skip_special_tokens=True)
+        v_uo = policy_hidden[o_start : o_end + 1].mean(dim=0)
+
+    candidate_actions = [
+        Action("fs", u_s),
+        Action("fd", u_d),
+        Action("fl", u_l),
+        Action("fo", u_o),
+    ]
+    arg_vecs = [v_us, v_ud, v_ul, v_uo]
+
+    # Query online Model-Based Oracle for optimal action a*
+    oracle.env.reset(question)
+    oracle.env.observed_doc_ids = set(kept_ids)
+    oracle_action_idx = oracle.select_oracle_action(
+        evidence_set=kept,
+        gold_doc_ids=gold_set,
+        gold_answer=gold_answer,
+        candidate_actions=candidate_actions,
+    )
+
+    action_logits = []
+    for f_idx, v_u in enumerate(arg_vecs):
+        w_f = agent.func_embeddings(torch.tensor(f_idx, device=device))
+        feat = torch.cat([v_cls, w_f, v_u], dim=-1)
+        action_logits.append(agent.policy_mlp(feat).squeeze(-1))
+
+    loss_pi = F.cross_entropy(
+        torch.stack(action_logits).unsqueeze(0),
+        torch.tensor([oracle_action_idx], device=device),
+    )
+
+    return loss_phi + loss_l + loss_o + loss_pi
+
+
+def train_aiso(
+    agent: AISOAgent,
+    dataset: AISOBeliefDataset,
+    oracle: ModelBasedOracle,
+    save_dir: str,
+    total_epochs: int = 30,
+    shared_epochs: int = 24,
+    batch_size: int = 32,
+    lr: float = 2e-5,
+):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    agent.to(device)
+
+    # Phase 1 (Epochs 1..24): Share belief_encoder and policy_encoder weights
+    agent.policy_encoder = agent.belief_encoder
+    optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, collate_fn=lambda x: x)
+
+    for epoch in range(1, total_epochs + 1):
+        # Phase 2 (Epochs 25..30): Untie encoders and train separately
+        if epoch == shared_epochs + 1:
+            agent.policy_encoder = copy.deepcopy(agent.belief_encoder).to(device)
+            optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+
+        agent.train()
+        total_loss = 0.0
+
+        for batch in loader:
+            optimizer.zero_grad()
+            batch_loss = torch.tensor(0.0, device=device)
+
+            for sample in batch:
+                batch_loss = batch_loss + compute_step_losses(agent, sample, oracle, device)
+
+            batch_loss = batch_loss / len(batch)
+            batch_loss.backward()
+            torch.nn.utils.clip_grad_norm_(agent.parameters(), max_norm=1.0)
+            optimizer.step()
+            total_loss += batch_loss.item()
+
+        avg_loss = total_loss / max(1, len(loader))
+        print(f"Epoch {epoch}/{total_epochs} | Loss: {avg_loss:.4f}")
+        torch.save(agent.state_dict(), f"{save_dir}/aiso_epoch_{epoch}.pt")

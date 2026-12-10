@@ -70,8 +70,8 @@ class AnsweriniRetriever(BaseRetriever):
     
     def _retrieve(self, query, k=5):
         hits = self._searcher.search(q=query.lower(),k=k,remove_dups=True)
+        # Fix in AnsweriniRetriever._retrieve:
         return [
-            RetrievalResult(hit.docid,hit.score)
+            RetrievalResult(document=Document(id=str(hit.docid)), score=hit.score)
             for hit in hits
         ]
-    
