@@ -67,7 +67,7 @@ class AISOBeliefDataset(Dataset):
         chosen_ids = random.sample(list(set(neg_pool)), k=min(num_neg, len(set(neg_pool))))
         records = []
         for doc_id in chosen_ids:
-            rec = self.wiki_index.get_by_id(type("Doc", (), {"id": doc_id})())
+            rec = self.wiki_index.get_by_id(doc_id)
             if rec is not None:
                 records.append(rec)
         return records
@@ -85,7 +85,7 @@ class AISOBeliefDataset(Dataset):
 
         candidates: List[WikiRecord] = []
         for gid in sampled_gold_ids:
-            rec = self.wiki_index.get_by_id(type("Doc", (), {"id": gid})())
+            rec = self.wiki_index.get_by_id(gid)
             if rec is not None:
                 candidates.append(rec)
 

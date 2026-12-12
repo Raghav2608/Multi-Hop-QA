@@ -90,7 +90,7 @@ class AISOEnvironment:
             self.reveal_pointers[key] = ptr
             if candidate_id not in self.observed_doc_ids:
                 self.observed_doc_ids.add(candidate_id)
-                rec = self.wiki_index.get_by_id(Document(id=candidate_id))
+                rec = self.wiki_index.get_by_id(candidate_id)
                 if rec is not None:
                     return rec, False, ""
 
