@@ -1,6 +1,7 @@
 # In pipeline/aiso_oracle.py
 from typing import List, Set
-from pipeline.aiso_env import AISOEnvironment, Action, FUNC_TO_IDX
+from pipeline.aiso_env import AISOEnvironment, Action
+from pipeline.aiso_agent import FUNC_TO_IDK
 from wikidump_loader.index_wikidump import WikiRecord
 
 
