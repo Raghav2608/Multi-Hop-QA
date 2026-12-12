@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader
 
-from pipeline.aiso_agent import AISOAgent
+from pipeline.aiso_agent import AISOAgent, FUNC_TO_IDX
 from pipeline.aiso_env import AISOEnvironment, Action
 from pipeline.aiso_oracle import ModelBasedOracle
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord
@@ -56,7 +56,7 @@ class AISOBeliefDataset(Dataset):
             return []
 
         neg_pool: List[str] = [] 
-        for func in ("fs", "fd", "fl"):
+        for func in self.env.active_funcs:
             if func in ("fs", "fd"):
                 ranked = self.env._populate_list(Action(func, question))
                 neg_pool.extend([doc_id for doc_id in ranked[:20] if doc_id not in gold_ids])
@@ -103,7 +103,6 @@ class AISOBeliefDataset(Dataset):
             "answer": answer,
         }
 
-
 def compute_step_losses(
     agent: AISOAgent,
     sample: Dict,
@@ -111,7 +110,7 @@ def compute_step_losses(
     device: torch.device,
 ) -> torch.Tensor:
     """
-    Computes joint loss L = L_phi + L_l + L_o + L_pi for a single sampled belief state.
+    Computes joint loss L = L_phi + L_l + L_o + L_pi for any active retriever subset.
     """
     question: str = sample["question"]
     candidates: List[WikiRecord] = sample["candidates"]
@@ -135,7 +134,7 @@ def compute_step_losses(
     none_score = agent.belief_scorer(belief_hidden[none_pos]).squeeze(-1)
 
     belief_scores = [none_score]
-    belief_labels = [0.5]  # Pseudo-passage p_0 threshold label = 0.5 (Section 3.3)
+    belief_labels = [0.5]  # Pseudo-passage p_0 threshold label = 0.5
 
     for i, p in enumerate(kept):
         if i >= len(sop_positions):
@@ -149,18 +148,25 @@ def compute_step_losses(
         torch.tensor(belief_labels, device=device),
     )
 
-    # --- 2. Policy Encoder Forward ---
+    # --- 2. Policy Encoder & Candidate Actions ---
     policy_hidden = agent.policy_encoder(**inputs).last_hidden_state[0]
     v_cls = policy_hidden[0]
-    v_none = policy_hidden[none_pos]
+
+    (
+        candidate_actions,
+        arg_vecs,
+        qa_logits,
+        link_logits,
+        _valid_mask,
+    ) = agent.build_candidate_actions(
+        question, kept, policy_hidden, input_ids, none_pos, sop_positions
+    )
 
     # --- 3. Answer Extraction Loss (L_o) ---
-    qa_logits = agent.qa_outputs(policy_hidden)  # [L, 2]
     start_logits, end_logits = qa_logits[:, 0], qa_logits[:, 1]
-
-    # Find answer token span if all gold passages are present in `kept`
     kept_ids = {p.id for p in kept}
     target_start, target_end = none_pos, none_pos
+
     if gold_set.issubset(kept_ids):
         ans_tokens = agent.tokenizer.encode(gold_answer, add_special_tokens=False)
         ids_list = input_ids.tolist()
@@ -175,55 +181,23 @@ def compute_step_losses(
         + F.cross_entropy(end_logits.unsqueeze(0), torch.tensor([target_end], device=device))
     )
 
-    # --- 4. Link Classifier Loss (L_l) ---
-    link_candidates: List[Tuple[str, torch.Tensor]] = [("[NONE]", v_none)]
-    target_link_idx = 0
-    missing_gold = gold_set - kept_ids
-
-    for i, p in enumerate(kept):
-        if i < len(sop_positions):
-            link_candidates.append((p.id, policy_hidden[sop_positions[i]]))
-            # Label with a passage that links to a missing gold passage
-            if missing_gold and hasattr(p, "out_links"):
+    # --- 4. Link Classifier Loss (L_l): only computed when "fl" is active ---
+    if "fl" in agent.active_retrievers:
+        target_link_idx = 0  # Default to [NONE]
+        missing_gold = gold_set - kept_ids
+        for i, p in enumerate(kept):
+            if i < len(sop_positions) and missing_gold and hasattr(p, "out_links"):
                 if any(link in missing_gold for link in p.out_links):
-                    target_link_idx = len(link_candidates) - 1
+                    target_link_idx = i + 1  # Offset by +1 because index 0 is [NONE]
 
-    link_vecs = torch.stack([vec for _, vec in link_candidates], dim=0)
-    link_logits = agent.link_scorer(link_vecs).squeeze(-1)
-    loss_l = F.cross_entropy(
-        link_logits.unsqueeze(0), torch.tensor([target_link_idx], device=device)
-    )
+        loss_l = F.cross_entropy(
+            link_logits.unsqueeze(0),
+            torch.tensor([target_link_idx], device=device),
+        )
+    else:
+        loss_l = torch.tensor(0.0, device=device)
 
     # --- 5. Action Policy Imitation Loss (L_pi) ---
-    # Construct narrowed action space A_tilde = {<fs, us>, <fd, ud>, <fl, ul>, <fo, uo>}
-    u_s, v_us = question, v_none
-    if kept:
-        top_p = kept[0]
-        u_d = f"{question} {top_p.title} {top_p.text}"
-        v_ud = policy_hidden[sop_positions[0]] if len(sop_positions) > 0 else v_none
-    else:
-        u_d, v_ud = question, v_none
-
-    best_link_idx = int(torch.argmax(link_logits).item())
-    u_l, v_ul = link_candidates[best_link_idx]
-
-    o_start = int(torch.argmax(start_logits).item())
-    o_end = int(torch.argmax(end_logits).item())
-    if o_start == none_pos or o_end < o_start:
-        u_o, v_uo = "[NONE]", v_none
-    else:
-        u_o = agent.tokenizer.decode(input_ids[o_start : o_end + 1], skip_special_tokens=True)
-        v_uo = policy_hidden[o_start : o_end + 1].mean(dim=0)
-
-    candidate_actions = [
-        Action("fs", u_s),
-        Action("fd", u_d),
-        Action("fl", u_l),
-        Action("fo", u_o),
-    ]
-    arg_vecs = [v_us, v_ud, v_ul, v_uo]
-
-    # Query online Model-Based Oracle for optimal action a*
     oracle.env.reset(question)
     oracle.env.observed_doc_ids = set(kept_ids)
     oracle_action_idx = oracle.select_oracle_action(
@@ -233,19 +207,25 @@ def compute_step_losses(
         candidate_actions=candidate_actions,
     )
 
-    action_logits = []
+    raw_scores = []
     for f_idx, v_u in enumerate(arg_vecs):
         w_f = agent.func_embeddings(torch.tensor(f_idx, device=device))
         feat = torch.cat([v_cls, w_f, v_u], dim=-1)
-        action_logits.append(agent.policy_mlp(feat).squeeze(-1))
+        raw_scores.append(agent.policy_mlp(feat).squeeze(-1))
+
+    action_logits = torch.stack(raw_scores)  # Shape: [4] -> (fs, fd, fl, fo)
+
+    # Mask out any disabled retrieval functions before computing cross-entropy
+    for func in ("fs", "fd", "fl"):
+        if func not in agent.active_retrievers:
+            action_logits[FUNC_TO_IDX[func]] = float("-inf")
 
     loss_pi = F.cross_entropy(
-        torch.stack(action_logits).unsqueeze(0),
+        action_logits.unsqueeze(0),
         torch.tensor([oracle_action_idx], device=device),
     )
 
     return loss_phi + loss_l + loss_o + loss_pi
-
 
 def train_aiso(
     agent: AISOAgent,
