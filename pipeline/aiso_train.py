@@ -240,9 +240,14 @@ def train_aiso(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     agent.to(device)
 
+    # Enable gradient checkpointing on encoders to cut activation memory further
+    agent.belief_encoder.gradient_checkpointing_enable()
+    agent.policy_encoder.gradient_checkpointing_enable()
+
     # Phase 1 (Epochs 1..24): Share belief_encoder and policy_encoder weights
     agent.policy_encoder = agent.belief_encoder
     optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, collate_fn=lambda x: x)
 
@@ -250,23 +255,33 @@ def train_aiso(
         # Phase 2 (Epochs 25..30): Untie encoders and train separately
         if epoch == shared_epochs + 1:
             agent.policy_encoder = copy.deepcopy(agent.belief_encoder).to(device)
+            agent.policy_encoder.gradient_checkpointing_enable()
             optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+            scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
 
         agent.train()
         total_loss = 0.0
 
         for batch in loader:
-            optimizer.zero_grad()
-            batch_loss = torch.tensor(0.0, device=device)
+            optimizer.zero_grad(set_to_none=True)
+            batch_loss_val = 0.0
+            scale_factor = 1.0 / len(batch)
 
             for sample in batch:
-                batch_loss = batch_loss + compute_step_losses(agent, sample, oracle, device)
+                # Run forward pass in FP16 mixed precision
+                with torch.amp.autocast("cuda", enabled=(device.type == "cuda")):
+                    loss = compute_step_losses(agent, sample, oracle, device) * scale_factor
 
-            batch_loss = batch_loss / len(batch)
-            batch_loss.backward()
+                # Backward immediately per sample so its activation graph is freed right away
+                scaler.scale(loss).backward()
+                batch_loss_val += loss.item()
+
+            scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(agent.parameters(), max_norm=1.0)
-            optimizer.step()
-            total_loss += batch_loss.item()
+            scaler.step(optimizer)
+            scaler.update()
+
+            total_loss += batch_loss_val
 
         avg_loss = total_loss / max(1, len(loader))
         print(f"Epoch {epoch}/{total_epochs} | Loss: {avg_loss:.4f}")
