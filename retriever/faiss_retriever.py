@@ -39,3 +39,4 @@ class FaissRetriever(AnsweriniRetriever):
             #     index_dir=self.index_name_or_path,
             #     query_encoder=encoder,
             # )
+            pass
