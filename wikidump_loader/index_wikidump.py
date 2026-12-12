@@ -277,11 +277,11 @@ class WikiIndex:
 
 if __name__ == "__main__":
     if INDEX_PATH.exists():
-        wiki_index = WikiIndex.load(DUMP_DIR, INDEX_PATH)  # fast: reads the saved JSON
+        wiki_index = WikiIndex.load(DUMP_DIR, INDEX_PATH) 
     else:
         wiki_index = WikiIndex.build(
             DUMP_DIR, INDEX_PATH
-        )  # slow: scans the dump once, then saves so next time you can just read from the json 
+        ) #  scans the dump once, then saves so next time you can just read from the json 
 
     print(wiki_index.location(12))
     print(wiki_index.get_by_id(12))

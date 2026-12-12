@@ -1,4 +1,5 @@
-from pyserini.search.faiss import FaissSearcher, AutoQueryEncoder
+from pyserini.search.faiss import FaissSearcher
+from pyserini.encode import AutoQueryEncoder
 from .base_retriever import AnsweriniRetriever
 
 
@@ -23,6 +24,7 @@ class FaissRetriever(AnsweriniRetriever):
                 query_encoder=self.query_encoder,
             )
         else:
+            pass 
             # If documents are passed, encode and save the HNSW index to self.index_name_or_path first
             # if documents is not None:
             #     self._build_custom_hnsw_index(documents)

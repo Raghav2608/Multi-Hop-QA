@@ -29,7 +29,7 @@ from wikidump_loader.index_wikidump import WikiIndex
 # ==============================================================================
 CONFIG: Dict[str, Any] = {
     # --- Dataset & Corpus Paths ---
-    "train_data_path": r"D:\Datasets\hotpotQA\hotpot_train_v1.1.json",
+    "train_data_path": r"C:\Users\ROG\Multi-Hop-QA\hotpot_train_v1.json",
     "wikidump_dir": os.getenv(
         "PP_WIKIDUMP_PATH",
         r"D:\Datasets\hotpotQA\enwiki-20171001-pages-meta-current-withlinks-processed",
