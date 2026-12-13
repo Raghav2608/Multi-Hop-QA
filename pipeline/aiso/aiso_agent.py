@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 from transformers import AutoModel, AutoTokenizer
 from wikidump_loader.index_wikidump import WikiRecord
-from pipeline.aiso_env import Action
+from pipeline.AISO.aiso_env import Action
 
 SPECIAL_TOKENS = ["[YES]", "[NO]", "[NONE]", "[SOP]"]
 FUNC_TO_IDX = {"fs": 0, "fd": 1, "fl": 2, "fo": 3}

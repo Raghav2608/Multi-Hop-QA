@@ -8,22 +8,15 @@ from typing import Any, Dict, List
 
 import torch
 from dotenv import load_dotenv
-
-# Ensure repo root is on sys.path so `pipeline`, `retriever`, and `wikidump_loader` resolve
-ROOT_DIR = Path(__file__).resolve().parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
-load_dotenv()
-
-from pipeline.aiso_agent import AISOAgent
-from pipeline.aiso_env import AISOEnvironment
-from pipeline.aiso_oracle import ModelBasedOracle
-from pipeline.aiso_train import AISOBeliefDataset, train_aiso
+from pipeline.aiso.aiso_agent import AISOAgent
+from pipeline.aiso.aiso_env import AISOEnvironment
+from pipeline.aiso.aiso_oracle import ModelBasedOracle
+from pipeline.aiso.aiso_train import AISOBeliefDataset, train_aiso
 from retriever.retriever_factory import retriever_factory
 from wikidump_loader.index_wikidump import WikiIndex
 
 
+ROOT_DIR = Path("")
 # ==============================================================================
 # ADJUST YOUR PARAMETERS HERE
 # ==============================================================================

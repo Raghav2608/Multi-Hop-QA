@@ -36,7 +36,6 @@ class BasePipeline(ABC):
     
     @abstractmethod
     def strategy(self,query:str,k:int) -> Tuple[List[Document],Response]:
-
         pass
 
 class StandardBM25Pipeline(BasePipeline):
@@ -52,6 +51,7 @@ class StandardBM25Pipeline(BasePipeline):
         
     def strategy(self,query:str,k:int):
         ret : ContentGetter = self.retrievers["bm25"]
+        print("retreived")
         gen : BaseGenerator = self.generators["llm"]
         documents = ret.retrieve_and_get(query=query,k=k)
         return (documents, gen.generate(query=query,context=documents))

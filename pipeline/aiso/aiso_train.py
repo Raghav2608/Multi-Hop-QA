@@ -6,9 +6,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader, RandomSampler
-from pipeline.aiso_agent import AISOAgent, FUNC_TO_IDX
-from pipeline.aiso_env import AISOEnvironment, Action
-from pipeline.aiso_oracle import ModelBasedOracle
+from pipeline.aiso.aiso_agent import AISOAgent, FUNC_TO_IDX
+from pipeline.aiso.aiso_env import AISOEnvironment, Action
+from pipeline.aiso.aiso_oracle import ModelBasedOracle
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord
 from tqdm import tqdm
 
