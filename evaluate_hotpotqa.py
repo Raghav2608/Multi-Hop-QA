@@ -21,8 +21,7 @@ if str(ROOT) not in sys.path:
 
 # these have to come after the sys.path tweak above, which is why they're not at the top
 from base_evaluator import HotpotQAEvaluator
-from generator.generator_factory import generator_factory
-from pipeline.content_getter import ContentGetter
+from evaluation.splits import check_split_use, dev_run_count, log_dev_run
 
 
 def parse_args():
@@ -31,7 +30,19 @@ def parse_args():
     # k is passages per question, the llm generator puts all of them in the prompt so bigger k means more tokens and cost
     parser.add_argument("--k", type=int, default=10, help="Number of Wikipedia passages to retrieve (0 disables retrieval)")
     # choices mirror the keys in retriever_factory / generator_factory, add new ones in both places or the cli rejects them
-    parser.add_argument("--retriever", default="bm25", choices=["bm25", "faiss"])
+    parser.add_argument("--retriever", default="pooled_bm25", choices=["pooled_bm25", "bm25", "faiss"],
+                        help="pooled_bm25 = BM25 over the pooled distractor-paragraph corpus required by the brief")
+    parser.add_argument("--corpus-dir", default="corpus", help="folder made by `python -m evaluation.pooled_corpus build`")
+    parser.add_argument("--split", default="train_heldout", choices=["train_heldout", "dev"],
+                        help="which data --dev points at. 'dev' = official Dev set, needs --final and is logged")
+    parser.add_argument("--final", action="store_true", help="confirm the method is frozen; required for --split dev")
+    parser.add_argument("--oracle", action="store_true", help="give the reader the gold paragraphs (reader upper bound)")
+    parser.add_argument("--prompt-version", default=None, help="prompt version for the llm generator (e.g. v1, v2)")
+    parser.add_argument("--temperature", type=float, default=None, help="llm sampling temperature")
+    parser.add_argument("--min-interval", type=float, default=1.1,
+                        help="minimum seconds between LLM API calls (free Mistral tier allows ~1 request/second; use 0 on a paid plan)")
+    parser.add_argument("--retries", type=int, default=8, help="LiteLLM retries (with backoff) on rate-limit / transient API errors")
+    parser.add_argument("--run-name", default=None, help="label stored in config.json")
     parser.add_argument("--generator", default="llm", choices=["llm", "deberta", "electra", "roberta"])
     parser.add_argument("--limit", type=int, default=None, help="Optional number of examples for a smoke test")
     parser.add_argument("--out", default=None, help="Output directory (default: runs/<retriever>_<generator>_k<k>)")
@@ -40,51 +51,106 @@ def parse_args():
     return parser.parse_args()
 
 
+def _install_api_guard(min_interval: float, retries: int) -> None:
+    """Throttle and retry the llm calls without touching generator/, by wrapping the call_llm name it uses.
+    Without this a rate-limited run quietly turns most questions into empty answers."""
+    import time
+    import generator.llm as gen_llm
+    import evaluation.closed_book as closed_book
+    try:
+        import litellm
+        litellm.suppress_debug_info = True   # hides litellm's "Provider List / Give Feedback" footers
+    except Exception:
+        pass
+    original = gen_llm.call_llm
+    state = {"last": 0.0}
+
+    def guarded(model, temperature, messages, **kwargs):
+        wait = min_interval - (time.monotonic() - state["last"])
+        if wait > 0:
+            time.sleep(wait)
+        kwargs.setdefault("num_retries", retries)
+        try:
+            return original(model, temperature, messages, **kwargs)
+        except Exception as exc:
+            # print the actual reason (rate limit, bad request, auth...) instead of litellm's generic footer
+            state["errors"] = state.get("errors", 0) + 1
+            print(f"[API ERROR #{state['errors']}] {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+            raise
+        finally:
+            state["last"] = time.monotonic()
+
+    gen_llm.call_llm = guarded
+    closed_book.call_llm = guarded
+
+
 def main():
     # override=True so .env wins over anything already in the shell, handy if an old MISTRAL_API_KEY is lying around
     load_dotenv(override=True)
     args = parse_args()
+    check_split_use(args.split, args.final)   # stops the run on the official Dev set unless --final is given
     dev_path = Path(args.dev)
     # check the file now rather than after loading models and indexes
     if not dev_path.is_file():
         raise FileNotFoundError(f"HotpotQA dev file not found: {dev_path}")
 
     # each config gets its own folder by default so runs don't overwrite each other
-    out_dir = args.out or f"runs/{args.retriever}_{args.generator}_k{args.k}"
+    tag = "oracle" if args.oracle else f"{args.retriever}_k{args.k}"
+    out_dir = args.out or f"runs/{args.split}/{tag}_{args.generator}"
     # built before the retriever on purpose, the deberta/electra/roberta ones load a huggingface model here so a bad setup fails early
-    generator = generator_factory(args.generator)
-
-    if args.k > 0:
-        # cli flags win, otherwise fall back to the paths set in .env (see readme)
-        root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
-        index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
-        if not root_dir or not index_path:
-            raise EnvironmentError(
-                "Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
-                "(or pass --root-dir and --index-path)."
-            )
-        # ContentGetter is retriever + wiki index, the retriever only returns doc ids and the wiki index turns them into passage text
-        retriever = ContentGetter(root_dir=root_dir, index_path=index_path,
-                                  retriever_name=args.retriever)
+    # generator/ is not edited: the prompt version goes through LLMGenerator's own constructor arg
+    # and the temperature is set on the instance afterwards
+    if args.generator == "llm":
+        _install_api_guard(args.min_interval, args.retries)
+        # imported here so llm runs do not need torch or transformers (generator_factory pulls in every reader)
+        from generator.llm import LLMGenerator
+        if args.k == 0 and not args.oracle:
+            # closed-book: LLMGenerator gives an empty answer when it has no passages, so use the closed-book version
+            from evaluation.closed_book import ClosedBookLLMGenerator as LLMGenerator
+        generator = LLMGenerator(prompt_version=args.prompt_version) if args.prompt_version else LLMGenerator()
     else:
-        # k=0 needs no retriever so skip loading the big wiki index, the evaluator never touches it
+        from generator.generator_factory import generator_factory
+        generator = generator_factory(args.generator)
+    if args.generator == "llm" and args.temperature is not None:
+        generator.temperature = args.temperature
+
+    if args.k > 0 and not args.oracle:
+        if args.retriever == "pooled_bm25":
+            # the brief's setting: search the whole pooled collection, not just the 10 paragraphs that come with a question
+            from evaluation.pooled_corpus import PooledBM25Retriever
+            retriever = PooledBM25Retriever(args.corpus_dir)
+        else:
+            # old full-wikipedia path, not the coursework setting, kept for comparison
+            from pipeline.content_getter import ContentGetter
+            root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+            index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+            if not root_dir or not index_path:
+                raise EnvironmentError("Legacy retrievers need PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH.")
+            retriever = ContentGetter(root_dir=root_dir, index_path=index_path, retriever_name=args.retriever)
+    else:
+        # k=0 and oracle runs don't need a retriever
         retriever = None
 
     evaluator = HotpotQAEvaluator(retriever=retriever, generator=generator,
-                                  k=args.k, out_dir=out_dir)
+                                  k=args.k, out_dir=out_dir, oracle=args.oracle)
     examples = evaluator.load_examples(dev_path, limit=args.limit)
     # saved as config.json next to the results so keep it complete enough to rerun from, retriever is None for k=0
     config = {
-        "dataset": str(dev_path.resolve()), "split": "dev",
-        "retriever": args.retriever if args.k else None,
-        "generator": args.generator, "k": args.k,
+        "run_name": args.run_name, "dataset": str(dev_path.resolve()), "split": args.split,
+        "retriever": None if (args.k == 0 or args.oracle) else args.retriever,
+        "generator": args.generator, "k": args.k, "oracle": args.oracle,
+        "prompt_version": args.prompt_version, "temperature": args.temperature,
         "limit": args.limit, "num_examples": len(examples),
+        "setting": "pooled HotpotQA retrieval corpus (distractor config)",
     }
+    if args.split == "dev":
+        log_dev_run(out_dir, config)
+        print(f"[dev ledger] this is Dev run #{dev_run_count()} - report prior Dev use in the paper")
     metrics = evaluator.run(examples, config=config)
     # print the summary so you don't have to open metrics.json, and check n_errors since a high number means failures are dragging scores down
     print(json.dumps(metrics, indent=2))
     print(f"\nSaved evaluation artifacts to: {Path(out_dir).resolve()}")
-    print("  metrics.json | records.jsonl | predictions.json | config.json")
+    print("  metrics.json | breakdown.json | records.jsonl | predictions.json | config.json")
 
 
 if __name__ == "__main__":

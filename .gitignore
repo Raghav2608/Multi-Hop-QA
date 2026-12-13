@@ -257,3 +257,8 @@ hotpot_train_v1.json
 # mistral_extractor_eval predictions: keep only the *_responses.csv files
 /runs/mistral_extractor_eval/predictions/*
 !/runs/mistral_extractor_eval/predictions/*_responses.csv
+
+# hotpotqa json files and the generated corpus
+hotpot_train_v1.1.json
+hotpot_dev_distractor_v1.json
+corpus/

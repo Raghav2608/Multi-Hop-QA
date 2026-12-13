@@ -1,0 +1,24 @@
+# example ablation grid for run_experiments.py
+# every entry inherits defaults, and repeats > 1 reruns the llm to measure run-to-run noise
+defaults:
+  generator: llm
+  retriever: pooled_bm25
+  prompt_version: v1
+  temperature: 0.1
+  repeats: 3
+
+experiments:
+  - name: no_retrieval          # closed-book, tests parametric knowledge and memorisation
+    k: 0
+  - name: bm25_k2
+    k: 2
+  - name: bm25_k5
+    k: 5
+  - name: bm25_k10
+    k: 10
+  - name: bm25_k5_prompt_v2     # prompt ablation
+    k: 5
+    prompt_version: v2
+  - name: oracle_gold_paragraphs  # gold paragraphs only, reader upper bound
+    oracle: true
+    k: 2

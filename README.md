@@ -218,6 +218,19 @@ Useful options: `--limit N` for a quick smoke test on N questions, `--out <dir>`
 directory (default `runs/<retriever>_<generator>_k<k>`). Run `python evaluate_hotpotqa.py --help`
 for the full list.
 
+## Baseline metrics (one command)
+
+```bash
+python baselines.py rescore                                   # re-score the notebook runs in runs/ (no GPU/API needed)
+python baselines.py all --train hotpot_train_v1.1.json --dev hotpot_dev_distractor_v1.json
+```
+
+`rescore` re-scores every `runs/*/predictions/*_responses.csv` with the official HotpotQA functions and writes
+`runs/baselines/reader_baselines.{md,json}` (EM/F1 with 95% bootstrap CIs, yes/no vs span, paired significance).
+`retrieval` builds the pooled corpus and measures BM25 recall@k / full-hit@k on a held-out slice of train
+(Dev only with `--final`). It also prints the exact commands for the LLM baselines (closed-book, pooled BM25 + LLM, oracle).
+The full evaluation design is in [EVALUATION.md](EVALUATION.md).
+
 ## Repository layout
 
 | Path | Contents |

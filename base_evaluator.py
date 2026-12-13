@@ -16,8 +16,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
+from evaluation.hotpot_official import exact_match_score, f1_score, normalize_answer as _official_normalize
+from evaluation.retrieval_metrics import gold_titles, retrieval_scores
+from evaluation.stats import bootstrap_ci
 from generator.base_generator import BaseGenerator, Response
-from retriever.base_retriever import RetrievalResult
+from retriever.base_retriever import Document, RetrievalResult
 
 
 # one question from the dataset, frozen so nothing can edit the gold answer mid run
@@ -53,7 +56,7 @@ class EvalRecord:
 class BaseEvaluator(ABC):
     # retriever is typed Any on purpose, it can be a raw bm25/faiss retriever, a ContentGetter (what evaluate_hotpotqa.py passes) or None when k=0
     def __init__(self, retriever: Any, generator: BaseGenerator, k: int = 5,
-                 out_dir: str | Path = "runs/latest"):
+                 out_dir: str | Path = "runs/latest", oracle: bool = False):
         # k=0 is allowed, it's how we run the no-retrieval ablation
         if k < 0:
             raise ValueError("k must be >= 0 (use 0 to disable retrieval)")
@@ -61,6 +64,20 @@ class BaseEvaluator(ABC):
         self.generator = generator
         self.k = k
         self.out_dir = Path(out_dir)
+        # oracle=True gives the reader the gold paragraphs (upper bound, no retrieval errors)
+        self.oracle = oracle
+
+    def _oracle_passages(self, example: Example) -> list[RetrievalResult]:
+        """Gold paragraphs pulled from the example's own context (needs the distractor format)."""
+        gold = set(gold_titles(example.metadata.get("supporting_facts", [])))
+        passages = []
+        for title, sentences in example.metadata.get("context", []):
+            from evaluation.retrieval_metrics import norm_title
+            if norm_title(title) in gold:
+                passages.append(RetrievalResult(
+                    Document(str(title), text=" ".join(sentences),
+                             metadata={"title": title, "sentences": sentences}), 1.0))
+        return passages
 
     # subclasses decide how to read their dataset and what correct means, the rest of the pipeline is shared here
     @abstractmethod
@@ -130,7 +147,8 @@ class BaseEvaluator(ABC):
         started = time.perf_counter()
         response: Response | None = None
         try:
-            record.retrieved = self._retrieve(example.question)
+            record.retrieved = (self._oracle_passages(example) if self.oracle
+                                else self._retrieve(example.question))
             response = self.generator.generate(example.question, record.retrieved)
             # generators don't raise on failure, they return a Response with .error set (llm one does this for no passages or api errors), so leave prediction empty and let it score 0
             if response.error is not None:
@@ -149,27 +167,109 @@ class BaseEvaluator(ABC):
         return record
 
     @staticmethod
-    def aggregate(records: list[EvalRecord]) -> dict[str, float]:
+    def aggregate(records: list[EvalRecord]) -> dict[str, Any]:
         if not records:
             return {"n": 0, "n_errors": 0}
         # collect every metric name any record has, so subclasses can add their own
         keys = sorted({key for record in records for key in record.scores})
+        n = len(records)
+        # supporting-fact and joint metrics are optional in the coursework, so only report them
+        # when the system really predicted supporting facts (otherwise they are just zeros)
+        sp_predicted = sum(bool(r.predicted_supporting_facts) for r in records)
+        if sp_predicted == 0:
+            keys = [k for k in keys if not (k.startswith("supporting_fact") or k.startswith("joint"))]
         # plain mean over all records, errored questions count as 0 instead of being dropped so a flaky api can't flatter the numbers
-        metrics = {key: sum(r.scores.get(key, 0.0) for r in records) / len(records)
-                   for key in keys}
-        metrics["n"] = len(records)
-        # check n_errors alongside the scores, a low em might just be api failures
+        metrics: dict[str, Any] = {key: sum(r.scores.get(key, 0.0) for r in records) / n for key in keys}
+        metrics["n"] = n
         metrics["n_errors"] = sum(r.error is not None for r in records)
-        metrics["mean_latency_s"] = sum(r.latency_s for r in records) / len(records)
-        # 1.0 if retrieval was used at all, quick way to tell a k=0 run from a normal one
+        metrics["n_no_passages"] = sum(r.error == "no passages given" for r in records)
+        metrics["n_api_errors"] = sum(r.error is not None and r.error != "no passages given"
+                                      and "Answer:" not in r.error for r in records)
+        metrics["n_empty_predictions"] = sum(not r.prediction.strip() for r in records)
+        metrics["sp_predicted_fraction"] = sp_predicted / n
+        clean = [r for r in records if r.error is None]
+        metrics["n_clean"] = len(clean)
+        for key in ("answer_em", "answer_f1"):
+            if clean and key in keys:
+                metrics[f"{key}_excl_errors"] = sum(r.scores.get(key, 0.0) for r in clean) / len(clean)
+        metrics["mean_latency_s"] = sum(r.latency_s for r in records) / n
         metrics["retrieval_enabled"] = float(any(r.retrieved for r in records))
+        # 95% bootstrap CI over questions (10k resamples) for the headline numbers
+        ci = {}
+        for key in ("answer_em", "answer_f1", "full_hit@5", "full_hit@10", "recall@10"):
+            vals = [r.scores[key] for r in records if key in r.scores]
+            if len(vals) == n:
+                mean, lo, hi = bootstrap_ci(vals)
+                ci[key] = {"mean": mean, "ci95_low": lo, "ci95_high": hi}
+        metrics["ci95"] = ci
+        # token usage, if the generator reported it
+        usage = [r.generator_metadata.get("usage") for r in records if r.generator_metadata.get("usage")]
+        if usage:
+            metrics["prompt_tokens_total"] = sum(u.get("prompt_tokens", 0) for u in usage)
+            metrics["completion_tokens_total"] = sum(u.get("completion_tokens", 0) for u in usage)
+        metrics["wall_time_s_total"] = sum(r.latency_s for r in records)
         return metrics
 
-    def run(self, examples: list[Example], config: dict[str, Any] | None = None) -> dict[str, float]:
+    @staticmethod
+    def breakdown(records: list[EvalRecord], by: tuple[str, ...] = ("type", "level")) -> dict[str, Any]:
+        """Mean metrics grouped by example metadata (bridge/comparison, easy/medium/hard)."""
+        out: dict[str, Any] = {}
+        for field_name in by:
+            groups: dict[str, list[EvalRecord]] = {}
+            for r in records:
+                groups.setdefault(str(r.example_metadata.get(field_name, "unknown")), []).append(r)
+            out[field_name] = {}
+            for label, group in sorted(groups.items()):
+                keys = sorted({k for r in group for k in r.scores
+                               if k in ("answer_em", "answer_f1") or k.startswith(("full_hit", "recall@"))})
+                out[field_name][label] = {"n": len(group),
+                                          **{k: sum(r.scores.get(k, 0.0) for r in group) / len(group)
+                                             for k in keys}}
+        # answer quality split by retrieval success, so retriever and reader failures can be told apart
+        for cond_key in ("all_gold_found",):
+            ok = [r for r in records if r.scores.get(cond_key) == 1.0]
+            bad = [r for r in records if r.scores.get(cond_key) == 0.0]
+            if ok or bad:
+                out["conditional_on_retrieval"] = {
+                    "all_gold_retrieved": {"n": len(ok), **{k: (sum(r.scores[k] for r in ok) / len(ok) if ok else None)
+                                                           for k in ("answer_em", "answer_f1")}},
+                    "gold_missing": {"n": len(bad), **{k: (sum(r.scores[k] for r in bad) / len(bad) if bad else None)
+                                                      for k in ("answer_em", "answer_f1")}}}
+        return out
+
+    def provenance(self) -> dict[str, Any]:
+        """What the brief asks to document: model, decoding settings, corpus, budget and code version."""
+        import platform
+        import subprocess
+        import sys
+        gen = self.generator
+        info: dict[str, Any] = {
+            "time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "python": sys.version.split()[0], "platform": platform.platform(),
+            "k": self.k, "oracle_passages": self.oracle,
+            "generator_class": type(gen).__name__,
+            "retriever_class": type(self.retriever).__name__ if self.retriever is not None else None,
+        }
+        for attr in ("model_name", "temperature", "max_tokens", "prompt_type", "prompt_version"):
+            if hasattr(gen, attr):
+                info[f"generator_{attr}"] = getattr(gen, attr)
+        if hasattr(self.retriever, "corpus_stats"):
+            info["corpus"] = self.retriever.corpus_stats
+        try:
+            info["git_commit"] = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
+                                                text=True, timeout=5).stdout.strip() or None
+        except Exception:
+            info["git_commit"] = None
+        return info
+
+    def run(self, examples: list[Example], config: dict[str, Any] | None = None) -> dict[str, Any]:
         # questions run one at a time, slow for the full dev set but keeps rate limits and ordering simple
         records = [self.evaluate_one(example) for example in examples]
         metrics = self.aggregate(records)
-        self.save(records, metrics, config or {})
+        config = {**(config or {}), "provenance": self.provenance()}
+        self.save(records, metrics, config)
+        with (self.out_dir / "breakdown.json").open("w", encoding="utf-8") as f:
+            json.dump(self.breakdown(records), f, indent=2, ensure_ascii=False)
         return metrics
 
     def _record_to_json(self, record: EvalRecord) -> dict[str, Any]:
@@ -196,7 +296,7 @@ class BaseEvaluator(ABC):
             "generator_metadata": record.generator_metadata,
         }
 
-    def save(self, records: list[EvalRecord], metrics: dict[str, float],
+    def save(self, records: list[EvalRecord], metrics: dict[str, Any],
              config: dict[str, Any]) -> None:
         self.out_dir.mkdir(parents=True, exist_ok=True)
         # records.jsonl has one json object per line, easy to grep when digging into failures (includes raw llm output and retrieved passages)
@@ -216,49 +316,37 @@ class BaseEvaluator(ABC):
         raise NotImplementedError
 
 
-# same steps as the official hotpotqa eval script: lowercase, strip punctuation, drop articles, fix whitespace
+# the brief wants the official answer-scoring functions, so these just wrap the vendored
+# hotpot_evaluate_v1 code (including its yes/no/noanswer rule) instead of copying it
 def normalize_answer(text: str) -> str:
-    def remove_articles(value: str) -> str:
-        return re.sub(r"\b(a|an|the)\b", " ", value)
-    def white_space_fix(value: str) -> str:
-        return " ".join(value.split())
-    def remove_punc(value: str) -> str:
-        return "".join(ch for ch in value if ch not in set(string.punctuation))
-    return white_space_fix(remove_articles(remove_punc(str(text).lower())))
+    return _official_normalize(str(text))
 
 
 def answer_exact_match(prediction: str, gold: str) -> float:
-    # 1.0 or 0.0 after normalising both sides ("The Chief of Protocol" == "chief of protocol")
-    return float(normalize_answer(prediction) == normalize_answer(gold))
+    return float(exact_match_score(str(prediction), str(gold)))
+
+
+def answer_prf(prediction: str, gold: str) -> tuple[float, float, float]:
+    """(f1, precision, recall) the same way the official script computes them."""
+    result = f1_score(str(prediction), str(gold))
+    # the official code returns the int tuple (0, 0, 0) for a zero score
+    return tuple(float(x) for x in result)  # type: ignore[return-value]
 
 
 def answer_f1(prediction: str, gold: str) -> float:
-    pred_tokens = normalize_answer(prediction).split()
-    gold_tokens = normalize_answer(gold).split()
-    # if either side is empty it's only right when both are empty, which is also what an errored question (prediction = "") ends up with
-    if not pred_tokens or not gold_tokens:
-        return float(pred_tokens == gold_tokens)
-    # Counter & Counter is multiset overlap so repeated words only count as often as they appear on both sides
-    common = Counter(pred_tokens) & Counter(gold_tokens)
-    overlap = sum(common.values())
-    if overlap == 0:
-        return 0.0
-    precision, recall = overlap / len(pred_tokens), overlap / len(gold_tokens)
-    return 2 * precision * recall / (precision + recall)
+    return answer_prf(prediction, gold)[0]
 
 
 def supporting_fact_scores(predicted: Iterable[Iterable[Any]],
                            gold: Iterable[Iterable[Any]]) -> tuple[float, float, float]:
-    # compare as sets of (title, sentence_idx) so order and duplicates don't matter, malformed entries get skipped by the len check
+    """(exact match, precision, recall) on (title, sentence_idx) sets, like the official update_sp."""
     pred_set = {(str(x[0]), int(x[1])) for x in predicted if len(x) == 2}
     gold_set = {(str(x[0]), int(x[1])) for x in gold if len(x) == 2}
-    # either side empty means no overlap, which is why the llm generator (no predicted sp) gets ~0 on sp and joint metrics, see the readme
-    if not pred_set or not gold_set:
-        return float(pred_set == gold_set), 0.0, 0.0
-    overlap = len(pred_set & gold_set)
-    precision, recall = overlap / len(pred_set), overlap / len(gold_set)
-    # returns (exact match, precision, recall), f1 gets worked out in score()
-    return float(pred_set == gold_set), precision, recall
+    tp = len(pred_set & gold_set)
+    fp, fn = len(pred_set) - tp, len(gold_set) - tp
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    return (1.0 if fp + fn == 0 else 0.0), precision, recall
 
 
 class HotpotQAEvaluator(BaseEvaluator):
@@ -287,26 +375,34 @@ class HotpotQAEvaluator(BaseEvaluator):
 
     def score(self, example: Example, record: EvalRecord) -> dict[str, float]:
         em = answer_exact_match(record.prediction, example.answer)
-        f1 = answer_f1(record.prediction, example.answer)
+        f1, ans_prec, ans_rec = answer_prf(record.prediction, example.answer)
         gold_sp = example.metadata.get("supporting_facts", [])
         sp_em, sp_precision, sp_recall = supporting_fact_scores(
             record.predicted_supporting_facts, gold_sp
         )
         sp_f1 = (2 * sp_precision * sp_recall / (sp_precision + sp_recall)
                  if sp_precision + sp_recall else 0.0)
-        # joint metrics follow the official hotpot script: multiply answer and sp scores so you only get credit when both are right, f1 comes from joint precision/recall
+        # joint metrics as in the official script and the hotpotqa paper: P_joint = P_ans * P_sp, R_joint = R_ans * R_sp
+        # (an earlier version multiplied by answer EM instead, which gave different joint P/R/F1)
         joint_em = em * sp_em
-        joint_precision = em * sp_precision
-        joint_recall = em * sp_recall
+        joint_precision = ans_prec * sp_precision
+        joint_recall = ans_rec * sp_recall
         joint_f1 = (2 * joint_precision * joint_recall / (joint_precision + joint_recall)
                     if joint_precision + joint_recall else 0.0)
-        return {
+        scores = {
             "answer_em": em, "answer_f1": f1,
+            "answer_precision": ans_prec, "answer_recall": ans_rec,
             "supporting_fact_em": sp_em, "supporting_fact_precision": sp_precision,
             "supporting_fact_recall": sp_recall, "supporting_fact_f1": sp_f1,
             "joint_em": joint_em, "joint_f1": joint_f1,
             "joint_precision": joint_precision, "joint_recall": joint_recall,
         }
+        # retrieval quality against the gold titles (skipped when k=0, nothing is retrieved on purpose)
+        if self.k > 0 or self.oracle:
+            titles = [r.document.metadata.get("title", str(r.document.id)) for r in record.retrieved]
+            scores.update(retrieval_scores(titles, gold_titles(gold_sp),
+                                           max_k=max(self.k, len(titles), 1)))
+        return scores
 
     def save_predictions(self, records: list[EvalRecord], path: Path) -> None:
         # Matches HotpotQA's submission/evaluation structure. The current
