@@ -1,7 +1,7 @@
 """Figures and a summary table from finished runs.
 
 Reads each run's metrics.json and breakdown.json and writes png figures and
-results_table.csv to the output folder. By default it plots the closed-book, pooled
+results_table.csv to the output folder. By default it plots the closed-book, BM25
 BM25 and oracle runs.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 DEFAULT_RUNS = ["runs/closedbook", "runs/bm25_k5", "runs/oracle"]
-DEFAULT_LABELS = ["Closed-book", "Pooled BM25 top-5 + LLM", "Oracle gold paragraphs"]
+DEFAULT_LABELS = ["Closed-book", "BM25 top-5 + LLM", "Oracle gold paragraphs"]
 COLOURS = ["#9aa5b1", "#2f6fb0", "#3d9970", "#d98b2b", "#8e5ea2", "#c0504d"]
 
 
@@ -108,7 +108,7 @@ def plot_retrieval(runs, labels, out):
     ax.set_xlabel("k (paragraphs retrieved)")
     ax.set_ylabel("%")
     ax.set_ylim(0, 100)
-    ax.set_title("Retrieval over the pooled corpus")
+    ax.set_title("BM25 retrieval quality")
     ax.legend(fontsize=8, frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     savefig(fig, out, "retrieval_recall.png")

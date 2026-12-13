@@ -1,8 +1,7 @@
 """Retrieval metrics against the HotpotQA gold supporting titles.
 
 A multi-hop question needs all of its gold pages, so on top of recall@k there is
-full-hit@k (every gold title is in the top k). Matching is on the normalised title,
-which is why the pooled corpus keeps the original titles.
+full-hit@k (every gold title is in the top k). Matching is on the normalised title.
 """
 from __future__ import annotations
 

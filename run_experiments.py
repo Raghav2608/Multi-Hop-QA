@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import argparse
 import copy
+import os
 import sys
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 
 from base_evaluator import HotpotQAEvaluator
 from evaluation.splits import check_split_use, log_dev_run
 from evaluation.llm_setup import build_llm_generator
 
-DEFAULTS = {"generator": "llm", "k": 5, "oracle": False, "retriever": "pooled_bm25",
+DEFAULTS = {"generator": "llm", "k": 5, "oracle": False, "retriever": "bm25",
             "prompt_version": "v1", "temperature": 0.1, "repeats": 1}
 
 
@@ -40,9 +42,12 @@ def main() -> None:
     p.add_argument("config"); p.add_argument("--data", required=True)
     p.add_argument("--split", default="train_heldout", choices=["train_heldout", "dev"])
     p.add_argument("--final", action="store_true"); p.add_argument("--limit", type=int)
-    p.add_argument("--corpus-dir", default="corpus"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--root-dir", default=None, help="unpacked wikipedia dump folder, defaults to PP_WIKIDUMP_PATH")
+    p.add_argument("--index-path", default=None, help="wiki json index, defaults to WIKIDUMP_JSON_INDEX_PATH")
+    p.add_argument("--dry-run", action="store_true")
     p.add_argument("--min-interval", type=float, default=1.1, help="seconds between LLM API calls (0 on a high-limit plan)")
     args = p.parse_args()
+    load_dotenv(override=True)
     check_split_use(args.split, args.final)
     experiments = expand(yaml.safe_load(Path(args.config).read_text(encoding="utf-8")))
     retriever_cache: dict = {}
@@ -60,12 +65,16 @@ def main() -> None:
                 generator = generator_factory(exp["generator"])
             retriever = None
             if exp["k"] > 0 and not exp["oracle"]:
-                if exp["retriever"] != "pooled_bm25":
-                    sys.exit("run_experiments only supports pooled_bm25 (the brief's setting)")
-                if "pooled" not in retriever_cache:  # build the index once and reuse it for every experiment
-                    from evaluation.pooled_corpus import PooledBM25Retriever
-                    retriever_cache["pooled"] = PooledBM25Retriever(args.corpus_dir)
-                retriever = retriever_cache["pooled"]
+                if exp["retriever"] not in retriever_cache:  # load the retriever once and reuse it for every experiment
+                    from pipeline.content_getter import ContentGetter
+                    root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+                    index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+                    if not root_dir or not index_path:
+                        sys.exit("Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
+                                 "(or pass --root-dir and --index-path).")
+                    retriever_cache[exp["retriever"]] = ContentGetter(
+                        root_dir=root_dir, index_path=index_path, retriever_name=exp["retriever"])
+                retriever = retriever_cache[exp["retriever"]]
             ev = HotpotQAEvaluator(retriever, generator, k=exp["k"], out_dir=out_dir, oracle=exp["oracle"])
             examples = ev.load_examples(args.data, limit=args.limit)
             config = {**exp, "split": args.split, "repeat": rep, "dataset": args.data,

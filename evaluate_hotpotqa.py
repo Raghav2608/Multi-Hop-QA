@@ -30,9 +30,7 @@ def parse_args():
     # k is passages per question, the llm generator puts all of them in the prompt so bigger k means more tokens and cost
     parser.add_argument("--k", type=int, default=10, help="Number of Wikipedia passages to retrieve (0 disables retrieval)")
     # choices mirror the keys in retriever_factory / generator_factory, add new ones in both places or the cli rejects them
-    parser.add_argument("--retriever", default="pooled_bm25", choices=["pooled_bm25", "bm25", "faiss"],
-                        help="pooled_bm25 = BM25 over the pooled distractor-paragraph corpus required by the brief")
-    parser.add_argument("--corpus-dir", default="corpus", help="folder made by `python -m evaluation.pooled_corpus build`")
+    parser.add_argument("--retriever", default="bm25", choices=["bm25", "faiss"])
     parser.add_argument("--split", default="train_heldout", choices=["train_heldout", "dev"],
                         help="which data --dev points at. 'dev' = official Dev set, needs --final and is logged")
     parser.add_argument("--final", action="store_true", help="confirm the method is frozen; required for --split dev")
@@ -115,18 +113,19 @@ def main():
         generator.temperature = args.temperature
 
     if args.k > 0 and not args.oracle:
-        if args.retriever == "pooled_bm25":
-            # the brief's setting: search the whole pooled collection, not just the 10 paragraphs that come with a question
-            from evaluation.pooled_corpus import PooledBM25Retriever
-            retriever = PooledBM25Retriever(args.corpus_dir)
-        else:
-            # old full-wikipedia path, not the coursework setting, kept for comparison
-            from pipeline.content_getter import ContentGetter
-            root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
-            index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
-            if not root_dir or not index_path:
-                raise EnvironmentError("Legacy retrievers need PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH.")
-            retriever = ContentGetter(root_dir=root_dir, index_path=index_path, retriever_name=args.retriever)
+        # imported here so closed-book and oracle runs don't need pyserini
+        from pipeline.content_getter import ContentGetter
+        # cli flags win, otherwise fall back to the paths set in .env (see readme)
+        root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+        index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+        if not root_dir or not index_path:
+            raise EnvironmentError(
+                "Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
+                "(or pass --root-dir and --index-path)."
+            )
+        # ContentGetter is retriever + wiki index, the retriever only returns doc ids and the wiki index turns them into passage text
+        retriever = ContentGetter(root_dir=root_dir, index_path=index_path,
+                                  retriever_name=args.retriever)
     else:
         # k=0 and oracle runs don't need a retriever
         retriever = None
@@ -141,7 +140,7 @@ def main():
         "generator": args.generator, "k": args.k, "oracle": args.oracle,
         "prompt_version": args.prompt_version, "temperature": args.temperature,
         "limit": args.limit, "num_examples": len(examples),
-        "setting": "pooled HotpotQA retrieval corpus (distractor config)",
+        "setting": "repo BM25 retriever (pyserini) + HotpotQA wikipedia dump via ContentGetter",
     }
     if args.split == "dev":
         log_dev_run(out_dir, config)
