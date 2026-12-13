@@ -1,17 +1,93 @@
 from __future__ import annotations
 import copy
-import json
-from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+import random
+from typing import Dict, List, Set, Tuple, Any
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import DataLoader, RandomSampler
-from tqdm import tqdm
-
+from torch.utils.data import Dataset, DataLoader, RandomSampler
 from pipeline.aiso_agent import AISOAgent, FUNC_TO_IDX
 from pipeline.aiso_env import AISOEnvironment, Action
 from pipeline.aiso_oracle import ModelBasedOracle
-from wikidump_loader.index_wikidump import WikiRecord
+from wikidump_loader.index_wikidump import WikiIndex, WikiRecord
+from tqdm import tqdm
+
+class AISOBeliefDataset(Dataset):
+    """
+    Samples one belief state b = <q, C> per question each epoch (Section 3.3).
+    """
+
+    def __init__(
+        self,
+        examples: List[Dict],  # [{"question": str, "gold_ids": List[str], "answer": str}, ...]
+        wiki_index: WikiIndex,
+        env: AISOEnvironment,
+        oracle: ModelBasedOracle,
+    ):
+        self.examples = examples
+        self.wiki_index = wiki_index
+        self.env = env
+        self.oracle = oracle
+
+    def __len__(self) -> int:
+        return len(self.examples)
+
+    def _sample_negatives(
+        self, question: str, gold_ids: Set[str], num_neg: int
+    ) -> List[WikiRecord]:
+        if num_neg == 0:
+            return []
+
+        neg_pool: List[str] = [] 
+        for func in self.env.active_funcs:
+            if func in ("fs", "fd"):
+                ranked = self.env._populate_list(Action(func, question))
+                neg_pool.extend([doc_id for doc_id in ranked[:20] if doc_id not in gold_ids])
+
+        if not neg_pool:
+            return []
+
+        chosen_ids = random.sample(list(set(neg_pool)), k=min(num_neg, len(set(neg_pool))))
+        records = []
+        for doc_id in chosen_ids:
+            rec = self.wiki_index.get_by_id(int(doc_id))
+            if rec is not None:
+                records.append(rec)
+
+        return records
+
+    def __getitem__(self, idx: int) -> Dict:
+        ex = self.examples[idx]
+        question: str = ex["question"]
+        gold_ids: List[str] = ex["gold_ids"]
+        gold_set = set(gold_ids)
+        answer: str = ex["answer"]
+
+        # 1. Uniformly sample a subset of gold supporting passages (can be empty)
+        k_gold = random.randint(0, len(gold_ids))
+        sampled_gold_ids = random.sample(gold_ids, k=k_gold)
+
+        candidates: List[WikiRecord] = []
+        for gid in sampled_gold_ids:
+            rec = self.wiki_index.get_by_id(int(gid))
+            if rec is not None:
+                candidates.append(rec)
+
+        # 2. Inject 0~2 top-ranked negative passages
+        num_neg = random.randint(0, 2)
+        candidates.extend(self._sample_negatives(question, gold_set, num_neg))
+
+        # 3. Shuffle so index 0 acts as observation o_t and rest act as E_{t-1}
+        random.shuffle(candidates)
+
+        return {
+            "question": question,
+            "candidates": candidates,
+            "gold_set": gold_set,
+            "answer": answer,
+        }
+
+
 
 
 def list_mle_loss(scores: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
