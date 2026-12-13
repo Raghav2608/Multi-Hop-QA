@@ -1,0 +1,27 @@
+{
+  "run_name": "smoke_oracle",
+  "dataset": "C:\\Users\\Sanjay Agarwal\\Downloads\\Multi-Hop-QA-main-evaluation-baselines\\Multi-Hop-QA-main\\corpus\\train_heldout.json",
+  "split": "train_heldout",
+  "retriever": null,
+  "generator": "llm",
+  "k": 10,
+  "oracle": true,
+  "prompt_version": null,
+  "temperature": null,
+  "limit": 10,
+  "num_examples": 10,
+  "setting": "pooled HotpotQA retrieval corpus (distractor config)",
+  "provenance": {
+    "time_utc": "2026-12-13T16:43:34Z",
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "k": 10,
+    "oracle_passages": true,
+    "generator_class": "LLMGenerator",
+    "retriever_class": null,
+    "generator_model_name": "mistral/mistral-small-latest",
+    "generator_temperature": 0.1,
+    "generator_max_tokens": 1024,
+    "git_commit": null
+  }
+}

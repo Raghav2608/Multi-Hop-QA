@@ -1,0 +1,30 @@
+{
+  "answer_em": 0.332,
+  "answer_f1": 0.40586536796536804,
+  "answer_precision": 0.4270833333333334,
+  "answer_recall": 0.39908888888888905,
+  "n": 500,
+  "n_errors": 0,
+  "n_no_passages": 0,
+  "n_api_errors": 0,
+  "n_empty_predictions": 0,
+  "sp_predicted_fraction": 0.0,
+  "n_clean": 500,
+  "answer_em_excl_errors": 0.332,
+  "answer_f1_excl_errors": 0.40586536796536804,
+  "mean_latency_s": 1.4620294806001766,
+  "retrieval_enabled": 0.0,
+  "ci95": {
+    "answer_em": {
+      "mean": 0.332,
+      "ci95_low": 0.292,
+      "ci95_high": 0.374
+    },
+    "answer_f1": {
+      "mean": 0.405865367965368,
+      "ci95_low": 0.3660781385281385,
+      "ci95_high": 0.44622129870129873
+    }
+  },
+  "wall_time_s_total": 731.0147403000883
+}

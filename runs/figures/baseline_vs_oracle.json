@@ -1,0 +1,128 @@
+{
+  "A": "runs/bm25_k5",
+  "B": "runs/oracle",
+  "n_shared": 500,
+  "n_only_in_A": 0,
+  "n_only_in_B": 0,
+  "overall": {
+    "answer_em": {
+      "A": {
+        "mean": 0.516,
+        "ci95_low": 0.472,
+        "ci95_high": 0.56
+      },
+      "B": {
+        "mean": 0.734,
+        "ci95_low": 0.696,
+        "ci95_high": 0.772
+      },
+      "B_minus_A": {
+        "delta": 0.218,
+        "ci_low": 0.174,
+        "ci_high": 0.262,
+        "p_value": 0.0,
+        "wins": 130,
+        "ties": 349,
+        "losses": 21,
+        "n": 500
+      },
+      "mcnemar_exact": {
+        "a_only": 21,
+        "b_only": 130,
+        "p_value": 2.174544719182884e-20
+      }
+    },
+    "answer_f1": {
+      "A": {
+        "mean": 0.5930110713041747,
+        "ci95_low": 0.5526123293277605,
+        "ci95_high": 0.6338400008707767
+      },
+      "B": {
+        "mean": 0.8263320558751593,
+        "ci95_low": 0.7968492546486081,
+        "ci95_high": 0.8541675060954372
+      },
+      "B_minus_A": {
+        "delta": 0.2333209845709846,
+        "ci_low": 0.19171433594183596,
+        "ci_high": 0.2740493305305805,
+        "p_value": 0.0,
+        "wins": 162,
+        "ties": 310,
+        "losses": 28,
+        "n": 500
+      }
+    },
+    "full_hit@5": {
+      "A": {
+        "mean": 0.382,
+        "ci95_low": 0.338,
+        "ci95_high": 0.426
+      },
+      "B": {
+        "mean": 1.0,
+        "ci95_low": 1.0,
+        "ci95_high": 1.0
+      },
+      "B_minus_A": {
+        "delta": 0.618,
+        "ci_low": 0.574,
+        "ci_high": 0.662,
+        "p_value": 0.0,
+        "wins": 309,
+        "ties": 191,
+        "losses": 0,
+        "n": 500
+      }
+    }
+  },
+  "by_type": {
+    "bridge": {
+      "n": 420,
+      "answer_em": {
+        "delta": 0.25,
+        "ci_low": 0.20238095238095238,
+        "ci_high": 0.3,
+        "p_value": 0.0,
+        "wins": 120,
+        "ties": 285,
+        "losses": 15,
+        "n": 420
+      },
+      "answer_f1": {
+        "delta": 0.26686171632600203,
+        "ci_low": 0.2225687508589295,
+        "ci_high": 0.3118396206967635,
+        "p_value": 0.0,
+        "wins": 147,
+        "ties": 253,
+        "losses": 20,
+        "n": 420
+      }
+    },
+    "comparison": {
+      "n": 80,
+      "answer_em": {
+        "delta": 0.05,
+        "ci_low": -0.05,
+        "ci_high": 0.15,
+        "p_value": 0.3726,
+        "wins": 10,
+        "ties": 64,
+        "losses": 6,
+        "n": 80
+      },
+      "answer_f1": {
+        "delta": 0.05723214285714286,
+        "ci_low": -0.03428571428571429,
+        "ci_high": 0.14785714285714285,
+        "p_value": 0.2244,
+        "wins": 15,
+        "ties": 57,
+        "losses": 8,
+        "n": 80
+      }
+    }
+  }
+}

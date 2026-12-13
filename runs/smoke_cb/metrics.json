@@ -1,0 +1,30 @@
+{
+  "answer_em": 0.4,
+  "answer_f1": 0.4,
+  "answer_precision": 0.4,
+  "answer_recall": 0.4,
+  "n": 10,
+  "n_errors": 0,
+  "n_no_passages": 0,
+  "n_api_errors": 0,
+  "n_empty_predictions": 0,
+  "sp_predicted_fraction": 0.0,
+  "n_clean": 10,
+  "answer_em_excl_errors": 0.4,
+  "answer_f1_excl_errors": 0.4,
+  "mean_latency_s": 1.412040619997424,
+  "retrieval_enabled": 0.0,
+  "ci95": {
+    "answer_em": {
+      "mean": 0.4,
+      "ci95_low": 0.1,
+      "ci95_high": 0.7
+    },
+    "answer_f1": {
+      "mean": 0.4,
+      "ci95_low": 0.1,
+      "ci95_high": 0.7
+    }
+  },
+  "wall_time_s_total": 14.12040619997424
+}

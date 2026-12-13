@@ -1,0 +1,786 @@
+{
+  "note": "Reader-only baselines: the 10 distractor-setting paragraphs are GIVEN to the reader; supporting-fact and joint metrics are not defined because no supporting facts are predicted.",
+  "models": [
+    {
+      "model": "deberta_v3_base",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 0.0,
+      "EM_ci95": [
+        0.0,
+        0.0
+      ],
+      "F1": 1.75,
+      "F1_ci95": [
+        1.61,
+        1.89
+      ],
+      "EM[bridge]": 0.0,
+      "F1[bridge]": 1.69,
+      "n[bridge]": 5918,
+      "EM[comparison]": 0.0,
+      "F1[comparison]": 1.99,
+      "n[comparison]": 1487,
+      "EM[span]": 0.0,
+      "F1[span]": 1.87,
+      "n[span]": 6947,
+      "EM[yes/no]": 0.0,
+      "F1[yes/no]": 0.0,
+      "n[yes/no]": 458
+    },
+    {
+      "model": "deberta_v3_base_lora",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 37.69,
+      "EM_ci95": [
+        36.62,
+        38.83
+      ],
+      "F1": 50.33,
+      "F1_ci95": [
+        49.28,
+        51.36
+      ],
+      "EM[bridge]": 37.26,
+      "F1[bridge]": 51.51,
+      "n[bridge]": 5918,
+      "EM[comparison]": 39.41,
+      "F1[comparison]": 45.6,
+      "n[comparison]": 1487,
+      "EM[span]": 37.27,
+      "F1[span]": 50.74,
+      "n[span]": 6947,
+      "EM[yes/no]": 44.1,
+      "F1[yes/no]": 44.1,
+      "n[yes/no]": 458
+    },
+    {
+      "model": "deberta_v3_base_lora_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 46.6,
+      "EM_ci95": [
+        43.5,
+        49.7
+      ],
+      "F1": 59.81,
+      "F1_ci95": [
+        57.04,
+        62.58
+      ],
+      "EM[bridge]": 48.69,
+      "F1[bridge]": 63.61,
+      "n[bridge]": 799,
+      "EM[comparison]": 38.31,
+      "F1[comparison]": 44.67,
+      "n[comparison]": 201,
+      "EM[span]": 46.5,
+      "F1[span]": 60.49,
+      "n[span]": 944,
+      "EM[yes/no]": 48.21,
+      "F1[yes/no]": 48.21,
+      "n[yes/no]": 56
+    },
+    {
+      "model": "deberta_v3_base_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 0.0,
+      "EM_ci95": [
+        0.0,
+        0.0
+      ],
+      "F1": 2.91,
+      "F1_ci95": [
+        2.36,
+        3.47
+      ],
+      "EM[bridge]": 0.0,
+      "F1[bridge]": 2.81,
+      "n[bridge]": 799,
+      "EM[comparison]": 0.0,
+      "F1[comparison]": 3.29,
+      "n[comparison]": 201,
+      "EM[span]": 0.0,
+      "F1[span]": 3.08,
+      "n[span]": 944,
+      "EM[yes/no]": 0.0,
+      "F1[yes/no]": 0.0,
+      "n[yes/no]": 56
+    },
+    {
+      "model": "deberta_v3_base_squad2",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 29.74,
+      "EM_ci95": [
+        28.74,
+        30.8
+      ],
+      "F1": 42.49,
+      "F1_ci95": [
+        41.5,
+        43.48
+      ],
+      "EM[bridge]": 33.47,
+      "F1[bridge]": 47.26,
+      "n[bridge]": 5918,
+      "EM[comparison]": 14.86,
+      "F1[comparison]": 23.49,
+      "n[comparison]": 1487,
+      "EM[span]": 31.7,
+      "F1[span]": 45.29,
+      "n[span]": 6947,
+      "EM[yes/no]": 0.0,
+      "F1[yes/no]": 0.0,
+      "n[yes/no]": 458
+    },
+    {
+      "model": "deberta_v3_base_squad2_lora",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 43.78,
+      "EM_ci95": [
+        42.69,
+        44.86
+      ],
+      "F1": 56.76,
+      "F1_ci95": [
+        55.76,
+        57.76
+      ],
+      "EM[bridge]": 44.31,
+      "F1[bridge]": 58.68,
+      "n[bridge]": 5918,
+      "EM[comparison]": 41.69,
+      "F1[comparison]": 49.13,
+      "n[comparison]": 1487,
+      "EM[span]": 43.62,
+      "F1[span]": 57.45,
+      "n[span]": 6947,
+      "EM[yes/no]": 46.29,
+      "F1[yes/no]": 46.29,
+      "n[yes/no]": 458
+    },
+    {
+      "model": "deberta_v3_base_squad2_lora_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 54.3,
+      "EM_ci95": [
+        51.3,
+        57.4
+      ],
+      "F1": 67.21,
+      "F1_ci95": [
+        64.57,
+        69.8
+      ],
+      "EM[bridge]": 57.07,
+      "F1[bridge]": 71.25,
+      "n[bridge]": 799,
+      "EM[comparison]": 43.28,
+      "F1[comparison]": 51.15,
+      "n[comparison]": 201,
+      "EM[span]": 54.24,
+      "F1[span]": 67.91,
+      "n[span]": 944,
+      "EM[yes/no]": 55.36,
+      "F1[yes/no]": 55.36,
+      "n[yes/no]": 56
+    },
+    {
+      "model": "deberta_v3_base_squad2_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 36.6,
+      "EM_ci95": [
+        33.6,
+        39.7
+      ],
+      "F1": 50.32,
+      "F1_ci95": [
+        47.52,
+        52.98
+      ],
+      "EM[bridge]": 41.05,
+      "F1[bridge]": 55.84,
+      "n[bridge]": 799,
+      "EM[comparison]": 18.91,
+      "F1[comparison]": 28.39,
+      "n[comparison]": 201,
+      "EM[span]": 38.77,
+      "F1[span]": 53.31,
+      "n[span]": 944,
+      "EM[yes/no]": 0.0,
+      "F1[yes/no]": 0.0,
+      "n[yes/no]": 56
+    },
+    {
+      "model": "mistral_small_zeroshot",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 58.47,
+      "EM_ci95": [
+        57.41,
+        59.66
+      ],
+      "F1": 72.51,
+      "F1_ci95": [
+        71.65,
+        73.4
+      ],
+      "EM[bridge]": 56.61,
+      "F1[bridge]": 72.06,
+      "n[bridge]": 5918,
+      "EM[comparison]": 65.9,
+      "F1[comparison]": 74.31,
+      "n[comparison]": 1487,
+      "EM[span]": 56.73,
+      "F1[span]": 71.69,
+      "n[span]": 6947,
+      "EM[yes/no]": 84.93,
+      "F1[yes/no]": 84.93,
+      "n[yes/no]": 458,
+      "api_errors": 27,
+      "prompt_tokens_total": 10957679
+    },
+    {
+      "model": "mistral_small_zeroshot_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 64.8,
+      "EM_ci95": [
+        61.8,
+        67.9
+      ],
+      "F1": 77.73,
+      "F1_ci95": [
+        75.47,
+        80.05
+      ],
+      "EM[bridge]": 64.46,
+      "F1[bridge]": 78.29,
+      "n[bridge]": 799,
+      "EM[comparison]": 66.17,
+      "F1[comparison]": 75.47,
+      "n[comparison]": 201,
+      "EM[span]": 63.45,
+      "F1[span]": 77.15,
+      "n[span]": 944,
+      "EM[yes/no]": 87.5,
+      "F1[yes/no]": 87.5,
+      "n[yes/no]": 56,
+      "api_errors": 0,
+      "prompt_tokens_total": 605856
+    },
+    {
+      "model": "qwen3_8b_lora",
+      "context": "all 10 paragraphs (distractor setting)",
+      "n": 7405,
+      "EM": 61.26,
+      "EM_ci95": [
+        60.22,
+        62.44
+      ],
+      "F1": 74.7,
+      "F1_ci95": [
+        73.86,
+        75.56
+      ],
+      "EM[bridge]": 60.26,
+      "F1[bridge]": 75.25,
+      "n[bridge]": 5918,
+      "EM[comparison]": 65.23,
+      "F1[comparison]": 72.55,
+      "n[comparison]": 1487,
+      "EM[span]": 60.0,
+      "F1[span]": 74.33,
+      "n[span]": 6947,
+      "EM[yes/no]": 80.35,
+      "F1[yes/no]": 80.35,
+      "n[yes/no]": 458
+    },
+    {
+      "model": "qwen3_8b_lora_match_gold",
+      "context": "gold+equal distractors (secondary)",
+      "n": 1000,
+      "EM": 70.0,
+      "EM_ci95": [
+        67.2,
+        72.8
+      ],
+      "F1": 81.5,
+      "F1_ci95": [
+        79.32,
+        83.58
+      ],
+      "EM[bridge]": 69.21,
+      "F1[bridge]": 81.86,
+      "n[bridge]": 799,
+      "EM[comparison]": 73.13,
+      "F1[comparison]": 80.07,
+      "n[comparison]": 201,
+      "EM[span]": 68.64,
+      "F1[span]": 80.82,
+      "n[span]": 944,
+      "EM[yes/no]": 92.86,
+      "F1[yes/no]": 92.86,
+      "n[yes/no]": 56
+    }
+  ],
+  "paired": [
+    {
+      "A": "deberta_v3_base_lora",
+      "B": "deberta_v3_base",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": -0.4857588444796555,
+        "ci_low": -0.496058362381005,
+        "ci_high": -0.4754630168795254,
+        "p_value": 0.0,
+        "wins": 266,
+        "ties": 2714,
+        "losses": 4425,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": -0.3769074949358541,
+        "ci_low": -0.387711006076975,
+        "ci_high": -0.36569885212694125,
+        "p_value": 0.0,
+        "wins": 0,
+        "ties": 4614,
+        "losses": 2791,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 2791,
+        "b_only": 0,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base_lora",
+      "B": "deberta_v3_base_squad2_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.06438675600297421,
+        "ci_low": 0.0546544781969599,
+        "ci_high": 0.07490539687306434,
+        "p_value": 0.0,
+        "wins": 1639,
+        "ties": 4744,
+        "losses": 1022,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.060904794058068874,
+        "ci_low": 0.05010128291694801,
+        "ci_high": 0.07224848075624578,
+        "p_value": 0.0,
+        "wins": 1111,
+        "ties": 5634,
+        "losses": 660,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 660,
+        "b_only": 1111,
+        "p_value": 5.8313212407717744e-27
+      }
+    },
+    {
+      "A": "deberta_v3_base_lora",
+      "B": "deberta_v3_base_squad2",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": -0.0783887371074553,
+        "ci_low": -0.09024129551883113,
+        "ci_high": -0.06670301031417575,
+        "p_value": 0.0,
+        "wins": 1498,
+        "ties": 3776,
+        "losses": 2131,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": -0.07954085077650236,
+        "ci_low": -0.09264348413234301,
+        "ci_high": -0.06711681296421337,
+        "p_value": 0.0,
+        "wins": 886,
+        "ties": 5044,
+        "losses": 1475,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 1475,
+        "b_only": 886,
+        "p_value": 4.787624837282735e-34
+      }
+    },
+    {
+      "A": "deberta_v3_base_lora",
+      "B": "qwen3_8b_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.24378391979927874,
+        "ci_low": 0.2329034533563686,
+        "ci_high": 0.25512016322588593,
+        "p_value": 0.0,
+        "wins": 2918,
+        "ties": 3747,
+        "losses": 740,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.23565158676569886,
+        "ci_low": 0.22336259284267387,
+        "ci_high": 0.24875422012153947,
+        "p_value": 0.0,
+        "wins": 2246,
+        "ties": 4658,
+        "losses": 501,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 501,
+        "b_only": 2246,
+        "p_value": 2.7257003108386483e-262
+      }
+    },
+    {
+      "A": "deberta_v3_base_lora",
+      "B": "mistral_small_zeroshot",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.22184580579356813,
+        "ci_low": 0.21032023441478853,
+        "ci_high": 0.23340788289212214,
+        "p_value": 0.0,
+        "wins": 2800,
+        "ties": 3723,
+        "losses": 882,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.20783254557731262,
+        "ci_low": 0.195270087778528,
+        "ci_high": 0.22080013504388923,
+        "p_value": 0.0,
+        "wins": 2111,
+        "ties": 4722,
+        "losses": 572,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 572,
+        "b_only": 2111,
+        "p_value": 6.499489968960478e-206
+      }
+    },
+    {
+      "A": "deberta_v3_base",
+      "B": "deberta_v3_base_squad2_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.5501456004826296,
+        "ci_low": 0.5397375608260445,
+        "ci_high": 0.560563566326109,
+        "p_value": 0.0,
+        "wins": 4869,
+        "ties": 2332,
+        "losses": 204,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.43781228899392305,
+        "ci_low": 0.4264686022957461,
+        "ci_high": 0.4490243079000675,
+        "p_value": 0.0,
+        "wins": 3242,
+        "ties": 4163,
+        "losses": 0,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 0,
+        "b_only": 3242,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base",
+      "B": "deberta_v3_base_squad2",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.40737010737220014,
+        "ci_low": 0.3971966660250853,
+        "ci_high": 0.4172995492743505,
+        "p_value": 0.0,
+        "wins": 3902,
+        "ties": 3249,
+        "losses": 254,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.29736664415935177,
+        "ci_low": 0.287103308575287,
+        "ci_high": 0.30708980418636056,
+        "p_value": 0.0,
+        "wins": 2202,
+        "ties": 5203,
+        "losses": 0,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 0,
+        "b_only": 2202,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base",
+      "B": "qwen3_8b_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.7295427642789343,
+        "ci_low": 0.720791614950074,
+        "ci_high": 0.7382314174002143,
+        "p_value": 0.0,
+        "wins": 6167,
+        "ties": 1127,
+        "losses": 111,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.612559081701553,
+        "ci_low": 0.6020256583389602,
+        "ci_high": 0.6237677245104659,
+        "p_value": 0.0,
+        "wins": 4536,
+        "ties": 2869,
+        "losses": 0,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 0,
+        "b_only": 4536,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base",
+      "B": "mistral_small_zeroshot",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.7076046502732237,
+        "ci_low": 0.6983394518281036,
+        "ci_high": 0.7162796234983183,
+        "p_value": 0.0,
+        "wins": 6019,
+        "ties": 1265,
+        "losses": 121,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.5847400405131667,
+        "ci_low": 0.5729912221471979,
+        "ci_high": 0.5955469277515192,
+        "p_value": 0.0,
+        "wins": 4330,
+        "ties": 3075,
+        "losses": 0,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 0,
+        "b_only": 4330,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base_squad2_lora",
+      "B": "deberta_v3_base_squad2",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": -0.1427754931104295,
+        "ci_low": -0.1537703319983162,
+        "ci_high": -0.13189969020938716,
+        "p_value": 0.0,
+        "wins": 874,
+        "ties": 4393,
+        "losses": 2138,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": -0.14044564483457123,
+        "ci_low": -0.15219783929777178,
+        "ci_high": -0.12882849426063472,
+        "p_value": 0.0,
+        "wins": 497,
+        "ties": 5371,
+        "losses": 1537,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 1537,
+        "b_only": 497,
+        "p_value": 4.652902904242293e-123
+      }
+    },
+    {
+      "A": "deberta_v3_base_squad2_lora",
+      "B": "qwen3_8b_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.17939716379630455,
+        "ci_low": 0.16868064408539,
+        "ci_high": 0.19045748790205164,
+        "p_value": 0.0,
+        "wins": 2389,
+        "ties": 4211,
+        "losses": 805,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.17474679270762997,
+        "ci_low": 0.16272451046590142,
+        "ci_high": 0.18717083051991898,
+        "p_value": 0.0,
+        "wins": 1857,
+        "ties": 4985,
+        "losses": 563,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 563,
+        "b_only": 1857,
+        "p_value": 2.298106429117006e-160
+      }
+    },
+    {
+      "A": "deberta_v3_base_squad2_lora",
+      "B": "mistral_small_zeroshot",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.157459049790594,
+        "ci_low": 0.14620455495285306,
+        "ci_high": 0.1688237502149669,
+        "p_value": 0.0,
+        "wins": 2321,
+        "ties": 4107,
+        "losses": 977,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.14692775151924375,
+        "ci_low": 0.13463875759621877,
+        "ci_high": 0.15949020931802835,
+        "p_value": 0.0,
+        "wins": 1740,
+        "ties": 5013,
+        "losses": 652,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 652,
+        "b_only": 1740,
+        "p_value": 1.7995457801725624e-113
+      }
+    },
+    {
+      "A": "deberta_v3_base_squad2",
+      "B": "qwen3_8b_lora",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.3221726569067341,
+        "ci_low": 0.31097969438863204,
+        "ci_high": 0.3344653008540876,
+        "p_value": 0.0,
+        "wins": 3477,
+        "ties": 3316,
+        "losses": 612,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.3151924375422012,
+        "ci_low": 0.3026333558406482,
+        "ci_high": 0.3289669142471303,
+        "p_value": 0.0,
+        "wins": 2709,
+        "ties": 4321,
+        "losses": 375,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 375,
+        "b_only": 2709,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "deberta_v3_base_squad2",
+      "B": "mistral_small_zeroshot",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": 0.30023454290102347,
+        "ci_low": 0.28841295051735877,
+        "ci_high": 0.3124579813474179,
+        "p_value": 0.0,
+        "wins": 3332,
+        "ties": 3358,
+        "losses": 715,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": 0.287373396353815,
+        "ci_low": 0.274949358541526,
+        "ci_high": 0.30033760972316004,
+        "p_value": 0.0,
+        "wins": 2541,
+        "ties": 4451,
+        "losses": 413,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 413,
+        "b_only": 2541,
+        "p_value": 0.0
+      }
+    },
+    {
+      "A": "qwen3_8b_lora",
+      "B": "mistral_small_zeroshot",
+      "n_shared": 7405,
+      "F1_B_minus_A": {
+        "delta": -0.021938114005710566,
+        "ci_low": -0.030473221943124337,
+        "ci_high": -0.013693875767256001,
+        "p_value": 0.0,
+        "wins": 835,
+        "ties": 5435,
+        "losses": 1135,
+        "n": 7405
+      },
+      "EM_B_minus_A": {
+        "delta": -0.027819041188386226,
+        "ci_low": -0.0375455773126266,
+        "ci_high": -0.018095881161377447,
+        "p_value": 0.0,
+        "wins": 619,
+        "ties": 5961,
+        "losses": 825,
+        "n": 7405
+      },
+      "EM_mcnemar": {
+        "a_only": 825,
+        "b_only": 619,
+        "p_value": 6.533452976505232e-08
+      }
+    }
+  ],
+  "warnings": []
+}
