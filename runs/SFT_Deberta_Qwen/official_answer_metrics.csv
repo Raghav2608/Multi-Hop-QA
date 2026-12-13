@@ -1,0 +1,6 @@
+,em,f1,prec,recall
+DeBERTa base (random head),0.0,1.75,1.22,4.89
+DeBERTa base + LoRA,37.69,50.33,52.47,52.17
+DeBERTa SQuAD2 (no HotpotQA),29.74,42.49,43.9,45.04
+DeBERTa SQuAD2 + LoRA,43.78,56.76,58.97,58.06
+Qwen3-8B QLoRA,61.26,74.7,77.88,75.13

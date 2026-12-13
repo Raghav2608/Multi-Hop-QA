@@ -1,0 +1,6 @@
+comparison,F1 diff,95% CI low,95% CI high
+DeBERTa base + LoRA - DeBERTa base (random head),48.58,47.59,49.59
+DeBERTa SQuAD2 + LoRA - DeBERTa SQuAD2 (no HotpotQA),14.28,13.19,15.4
+DeBERTa SQuAD2 + LoRA - DeBERTa base + LoRA,6.44,5.49,7.48
+Qwen3-8B QLoRA - DeBERTa SQuAD2 + LoRA,17.94,16.83,19.03
+Qwen3-8B QLoRA - DeBERTa base + LoRA,24.38,23.23,25.42
