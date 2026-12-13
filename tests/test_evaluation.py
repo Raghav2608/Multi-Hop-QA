@@ -3,6 +3,7 @@ import datetime
 import io
 import json
 import random
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -12,11 +13,11 @@ from base_evaluator import HotpotQAEvaluator
 from evaluation import hotpot_official as official
 from evaluation.cases import tag, taxonomy
 from evaluation.compare_runs import compare_pair, summarise_repeats
-from evaluation.pooled_corpus import PooledBM25Retriever, build_corpus
 from evaluation.retrieval_metrics import gold_titles, retrieval_scores
 from evaluation.splits import check_split_use, dev_run_count, log_dev_run, split_train
 from evaluation.stats import bootstrap_ci, mcnemar_exact, paired_bootstrap
 from generator.base_generator import Response
+from retriever.base_retriever import Document, RetrievalResult
 
 ANSWERS = ["yes", "no", "Paris", "the Eiffel Tower", "1957", "Fran Drescher", "United States", "noanswer"]
 
@@ -124,31 +125,22 @@ class RetrievalMetricTests(unittest.TestCase):
         self.assertEqual(miss["mrr_first_gold"], 0.0); self.assertEqual(miss["all_gold_found"], 0.0)
 
 
-class PooledCorpusTests(unittest.TestCase):
-    def _data(self):
-        def ex(i, ctx, sp):
-            return {"_id": str(i), "question": "q", "answer": "a", "supporting_facts": sp, "context": ctx,
-                    "type": "bridge", "level": "easy"}
-        return ([ex(1, [["Cats", ["Cats purr.", "Cats nap."]], ["Dogs", ["Dogs bark loudly."]]], [["Cats", 0]]),
-                 ex(2, [["Cats", ["Cats purr.", "Cats nap."]], ["Rome", ["Rome is in Italy."]]], [["Rome", 0]])],
-                [ex(3, [["Rome", ["Rome is in Italy."]], ["Paris", ["Paris is in France."]]], [["Paris", 0]])])
+class StubRetriever:
+    """Tiny keyword retriever over the paragraphs of a dataset, only here so the pipeline test has something to search."""
 
-    def test_dedup_stats_no_label_leak_and_search(self):
-        train, dev = self._data()
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            (tmp / "t.json").write_text(json.dumps(train)); (tmp / "d.json").write_text(json.dumps(dev))
-            stats = build_corpus(tmp / "t.json", tmp / "d.json", tmp / "c")
-            self.assertEqual(stats["n_paragraphs_raw"], 6)
-            self.assertEqual(stats["n_paragraphs_dedup"], 4)          # Cats, Dogs, Rome, Paris
-            raw = (tmp / "c" / "corpus.jsonl").read_text()
-            for forbidden in ("supporting_facts", "answer", "question", "level"):
-                self.assertNotIn(forbidden, raw)                         # labels never get into the index
-            ret = PooledBM25Retriever(tmp / "c")
-            top = ret.retrieve("which language barks Dogs bark", k=2)
-            self.assertEqual(top[0].document.metadata["title"], "Dogs")
-            self.assertEqual(ret.retrieve("zzzz unknownword", k=3), [])
-            self.assertIn("pooled", ret.corpus_stats["setting"])
+    def __init__(self, examples):
+        paras = {}
+        for ex in examples:
+            for title, sents in ex["context"]:
+                paras[title] = " ".join(sents)
+        self.paras = paras
+
+    def retrieve(self, query, k=5):
+        words = set(re.findall(r"\w+", query.lower()))
+        scored = sorted(((len(words & set(re.findall(r"\w+", f"{t} {x}".lower()))), t)
+                         for t, x in self.paras.items()), reverse=True)
+        return [RetrievalResult(Document(t, text=self.paras[t], metadata={"title": t}), float(sc))
+                for sc, t in scored[:k] if sc > 0]
 
 
 class SplitTests(unittest.TestCase):
@@ -195,7 +187,7 @@ class StatsTests(unittest.TestCase):
 
 
 class EndToEnd(unittest.TestCase):
-    """Real retriever with scripted generators on made-up data, then compare, taxonomy and cases."""
+    """Stub retriever with scripted generators on made-up data, then compare, taxonomy and cases."""
 
     def test_pipeline(self):
         rng = random.Random(3)
@@ -203,8 +195,7 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "d.json").write_text(json.dumps(data))
-            build_corpus(None, tmp / "d.json", tmp / "corpus")
-            retriever = PooledBM25Retriever(tmp / "corpus")
+            retriever = StubRetriever(data)
             good = {ex["question"]: (ex["answer"], ex["supporting_facts"]) for ex in data}
             bad = {ex["question"]: (ex["answer"] if i % 3 else "wrong", []) for i, ex in enumerate(data)}
             runs = {}
@@ -217,11 +208,11 @@ class EndToEnd(unittest.TestCase):
                 for f in ("metrics.json", "records.jsonl", "predictions.json", "config.json", "breakdown.json"):
                     self.assertTrue((tmp / name / f).exists(), f"{name}/{f}")
             self.assertEqual(runs["oracle"]["full_hit@2"], 1.0)              # the oracle gets both gold pages
-            self.assertGreater(runs["good"]["full_hit@5"], 0.9)              # the titles are in the text so bm25 finds them
+            self.assertGreater(runs["good"]["full_hit@5"], 0.9)              # the titles are in the text so the stub finds them
             self.assertNotIn("full_hit@5", runs["none"])                     # no retrieval means no retrieval metrics
             self.assertIn("ci95", runs["good"])
             cfg = json.loads((tmp / "good" / "config.json").read_text())
-            self.assertIn("corpus", cfg["provenance"]); self.assertEqual(cfg["provenance"]["k"], 5)
+            self.assertEqual(cfg["provenance"]["k"], 5)
             cmp_ = compare_pair(tmp / "bad", tmp / "good", n_boot=500)
             self.assertEqual(cmp_["n_shared"], 60)
             self.assertGreater(cmp_["overall"]["answer_em"]["B_minus_A"]["delta"], 0)

@@ -262,3 +262,4 @@ hotpot_train_v1.json
 hotpot_train_v1.1.json
 hotpot_dev_distractor_v1.json
 corpus/
+splits/

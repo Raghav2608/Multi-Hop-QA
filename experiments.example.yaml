@@ -2,7 +2,7 @@
 # every entry inherits defaults, and repeats > 1 reruns the llm to measure run-to-run noise
 defaults:
   generator: llm
-  retriever: pooled_bm25
+  retriever: bm25
   prompt_version: v1
   temperature: 0.1
   repeats: 3
