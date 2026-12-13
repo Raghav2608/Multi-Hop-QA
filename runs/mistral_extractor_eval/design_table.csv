@@ -1,0 +1,7 @@
+,,F1,EM
+DeBERTa-v3-base (no QA training),No HotpotQA fine-tuning,1.75,0.0
+DeBERTa-v3-base (no QA training),Fine-tuned on HotpotQA,50.33,37.69
+DeBERTa-v3-base SQuAD 2.0,No HotpotQA fine-tuning,42.49,29.74
+DeBERTa-v3-base SQuAD 2.0,Fine-tuned on HotpotQA,56.76,43.78
+Qwen3-8B (generative),Fine-tuned on HotpotQA,74.7,61.26
+"Mistral Small 4 (API, generative)",No HotpotQA fine-tuning,72.51,58.47

@@ -1,0 +1,5 @@
+,em,em,em,em,em,em,f1,f1,f1,f1,f1,f1
+model,deberta_v3_base,deberta_v3_base_lora,deberta_v3_base_squad2,deberta_v3_base_squad2_lora,mistral_small_zeroshot,qwen3_8b_lora,deberta_v3_base,deberta_v3_base_lora,deberta_v3_base_squad2,deberta_v3_base_squad2_lora,mistral_small_zeroshot,qwen3_8b_lora
+answer_kind,,,,,,,,,,,,
+span,0.0,37.27,31.7,43.62,56.73,60.0,1.87,50.74,45.29,57.45,71.69,74.33
+yes/no,0.0,44.1,0.0,46.29,84.93,80.35,0.0,44.1,0.0,46.29,84.93,80.35

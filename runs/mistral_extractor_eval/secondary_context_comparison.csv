@@ -1,0 +1,7 @@
+model,EM gold+equal,EM all 10,F1 gold+equal,F1 all 10,F1 drop with 6 extra distractors
+DeBERTa base (random head),0.0,0.0,2.91,1.59,1.32
+DeBERTa base + LoRA,46.6,39.7,59.81,52.0,7.81
+DeBERTa SQuAD2 (no HotpotQA),36.6,31.3,50.32,43.22,7.1
+DeBERTa SQuAD2 + LoRA,54.3,45.6,67.21,57.58,9.63
+Qwen3-8B QLoRA,70.0,64.6,81.5,75.75,5.75
+Mistral small zero-shot (API),64.8,60.8,77.73,72.72,5.01

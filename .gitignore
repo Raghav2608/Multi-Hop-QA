@@ -253,3 +253,7 @@ hotpot_train_v1.json
 # predictions: keep only the *_responses.csv files
 /runs/SFT_Deberta_Qwen/predictions/*
 !/runs/SFT_Deberta_Qwen/predictions/*_responses.csv
+
+# mistral_extractor_eval predictions: keep only the *_responses.csv files
+/runs/mistral_extractor_eval/predictions/*
+!/runs/mistral_extractor_eval/predictions/*_responses.csv
