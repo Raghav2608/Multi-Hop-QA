@@ -227,5 +227,10 @@ wikidump_index.json
 
 # downloaded HotpotQA dev files
 data/
-# HotpotQA train set (~566 MB)
+# HotpotQA train set 
 hotpot_train_v1.json
+
+
+# SFT_Debert_Qwen checkpoints 
+runs\SFT_Deberta_Qwen\checkpoints_deberta 
+runs\SFT_Deberta_Qwen\checkpoints_qwen
