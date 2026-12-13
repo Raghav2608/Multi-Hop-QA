@@ -126,12 +126,16 @@ def compute_step_losses(
         return_tensors="pt",
     ).to(device)
 
+    belief_device = next(agent.belief_encoder.parameters()).device
+    policy_device = next(agent.policy_encoder.parameters()).device
+
     input_ids = inputs["input_ids"][0]
     none_pos = int((input_ids == agent.none_token_id).nonzero(as_tuple=True)[0][0].item())
     sop_positions = (input_ids == agent.sop_token_id).nonzero(as_tuple=True)[0]
 
     # --- 1. Belief Loss (L_phi) ---
-    belief_hidden = agent.belief_encoder(**inputs).last_hidden_state[0]
+    belief_inputs = {k: v.to(belief_device) for k, v in inputs.items()}
+    belief_hidden = agent.belief_encoder(**belief_inputs).last_hidden_state[0]
     none_score = agent.belief_scorer(belief_hidden[none_pos]).squeeze(-1)
 
     belief_scores = [none_score]
@@ -150,7 +154,8 @@ def compute_step_losses(
     )
 
     # --- 2. Policy Encoder & Candidate Actions ---
-    policy_hidden = agent.policy_encoder(**inputs).last_hidden_state[0]
+    policy_inputs = {k: v.to(policy_device) for k, v in inputs.items()}
+    policy_hidden = agent.policy_encoder(**policy_inputs).last_hidden_state[0]
     v_cls = policy_hidden[0]
 
     (
