@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader
 
-from pipeline.aiso_agent import AISOAgent
+from pipeline.aiso_agent import AISOAgent, FUNC_TO_IDX
 from pipeline.aiso_env import AISOEnvironment, Action
 from pipeline.aiso_oracle import ModelBasedOracle
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord
@@ -56,7 +56,7 @@ class AISOBeliefDataset(Dataset):
             return []
 
         neg_pool: List[str] = [] 
-        for func in ("fs", "fd", "fl"):
+        for func in self.env.active_funcs:
             if func in ("fs", "fd"):
                 ranked = self.env._populate_list(Action(func, question))
                 neg_pool.extend([doc_id for doc_id in ranked[:20] if doc_id not in gold_ids])
@@ -67,9 +67,10 @@ class AISOBeliefDataset(Dataset):
         chosen_ids = random.sample(list(set(neg_pool)), k=min(num_neg, len(set(neg_pool))))
         records = []
         for doc_id in chosen_ids:
-            rec = self.wiki_index.get_by_id(doc_id)
+            rec = self.wiki_index.get_by_id(int(doc_id))
             if rec is not None:
                 records.append(rec)
+
         return records
 
     def __getitem__(self, idx: int) -> Dict:
@@ -85,7 +86,7 @@ class AISOBeliefDataset(Dataset):
 
         candidates: List[WikiRecord] = []
         for gid in sampled_gold_ids:
-            rec = self.wiki_index.get_by_id(gid)
+            rec = self.wiki_index.get_by_id(int(gid))
             if rec is not None:
                 candidates.append(rec)
 
@@ -103,7 +104,6 @@ class AISOBeliefDataset(Dataset):
             "answer": answer,
         }
 
-
 def compute_step_losses(
     agent: AISOAgent,
     sample: Dict,
@@ -111,7 +111,7 @@ def compute_step_losses(
     device: torch.device,
 ) -> torch.Tensor:
     """
-    Computes joint loss L = L_phi + L_l + L_o + L_pi for a single sampled belief state.
+    Computes joint loss L = L_phi + L_l + L_o + L_pi for any active retriever subset.
     """
     question: str = sample["question"]
     candidates: List[WikiRecord] = sample["candidates"]
@@ -126,16 +126,20 @@ def compute_step_losses(
         return_tensors="pt",
     ).to(device)
 
+    belief_device = next(agent.belief_encoder.parameters()).device
+    policy_device = next(agent.policy_encoder.parameters()).device
+
     input_ids = inputs["input_ids"][0]
     none_pos = int((input_ids == agent.none_token_id).nonzero(as_tuple=True)[0][0].item())
     sop_positions = (input_ids == agent.sop_token_id).nonzero(as_tuple=True)[0]
 
     # --- 1. Belief Loss (L_phi) ---
-    belief_hidden = agent.belief_encoder(**inputs).last_hidden_state[0]
+    belief_inputs = {k: v.to(belief_device) for k, v in inputs.items()}
+    belief_hidden = agent.belief_encoder(**belief_inputs).last_hidden_state[0]
     none_score = agent.belief_scorer(belief_hidden[none_pos]).squeeze(-1)
 
     belief_scores = [none_score]
-    belief_labels = [0.5]  # Pseudo-passage p_0 threshold label = 0.5 (Section 3.3)
+    belief_labels = [0.5]  # Pseudo-passage p_0 threshold label = 0.5
 
     for i, p in enumerate(kept):
         if i >= len(sop_positions):
@@ -149,18 +153,26 @@ def compute_step_losses(
         torch.tensor(belief_labels, device=device),
     )
 
-    # --- 2. Policy Encoder Forward ---
-    policy_hidden = agent.policy_encoder(**inputs).last_hidden_state[0]
+    # --- 2. Policy Encoder & Candidate Actions ---
+    policy_inputs = {k: v.to(policy_device) for k, v in inputs.items()}
+    policy_hidden = agent.policy_encoder(**policy_inputs).last_hidden_state[0]
     v_cls = policy_hidden[0]
-    v_none = policy_hidden[none_pos]
+
+    (
+        candidate_actions,
+        arg_vecs,
+        qa_logits,
+        link_logits,
+        _valid_mask,
+    ) = agent.build_candidate_actions(
+        question, kept, policy_hidden, input_ids, none_pos, sop_positions
+    )
 
     # --- 3. Answer Extraction Loss (L_o) ---
-    qa_logits = agent.qa_outputs(policy_hidden)  # [L, 2]
     start_logits, end_logits = qa_logits[:, 0], qa_logits[:, 1]
-
-    # Find answer token span if all gold passages are present in `kept`
     kept_ids = {p.id for p in kept}
     target_start, target_end = none_pos, none_pos
+
     if gold_set.issubset(kept_ids):
         ans_tokens = agent.tokenizer.encode(gold_answer, add_special_tokens=False)
         ids_list = input_ids.tolist()
@@ -175,55 +187,23 @@ def compute_step_losses(
         + F.cross_entropy(end_logits.unsqueeze(0), torch.tensor([target_end], device=device))
     )
 
-    # --- 4. Link Classifier Loss (L_l) ---
-    link_candidates: List[Tuple[str, torch.Tensor]] = [("[NONE]", v_none)]
-    target_link_idx = 0
-    missing_gold = gold_set - kept_ids
-
-    for i, p in enumerate(kept):
-        if i < len(sop_positions):
-            link_candidates.append((p.id, policy_hidden[sop_positions[i]]))
-            # Label with a passage that links to a missing gold passage
-            if missing_gold and hasattr(p, "out_links"):
+    # --- 4. Link Classifier Loss (L_l): only computed when "fl" is active ---
+    if "fl" in agent.active_retrievers:
+        target_link_idx = 0  # Default to [NONE]
+        missing_gold = gold_set - kept_ids
+        for i, p in enumerate(kept):
+            if i < len(sop_positions) and missing_gold and hasattr(p, "out_links"):
                 if any(link in missing_gold for link in p.out_links):
-                    target_link_idx = len(link_candidates) - 1
+                    target_link_idx = i + 1  # Offset by +1 because index 0 is [NONE]
 
-    link_vecs = torch.stack([vec for _, vec in link_candidates], dim=0)
-    link_logits = agent.link_scorer(link_vecs).squeeze(-1)
-    loss_l = F.cross_entropy(
-        link_logits.unsqueeze(0), torch.tensor([target_link_idx], device=device)
-    )
+        loss_l = F.cross_entropy(
+            link_logits.unsqueeze(0),
+            torch.tensor([target_link_idx], device=device),
+        )
+    else:
+        loss_l = torch.tensor(0.0, device=device)
 
     # --- 5. Action Policy Imitation Loss (L_pi) ---
-    # Construct narrowed action space A_tilde = {<fs, us>, <fd, ud>, <fl, ul>, <fo, uo>}
-    u_s, v_us = question, v_none
-    if kept:
-        top_p = kept[0]
-        u_d = f"{question} {top_p.title} {top_p.text}"
-        v_ud = policy_hidden[sop_positions[0]] if len(sop_positions) > 0 else v_none
-    else:
-        u_d, v_ud = question, v_none
-
-    best_link_idx = int(torch.argmax(link_logits).item())
-    u_l, v_ul = link_candidates[best_link_idx]
-
-    o_start = int(torch.argmax(start_logits).item())
-    o_end = int(torch.argmax(end_logits).item())
-    if o_start == none_pos or o_end < o_start:
-        u_o, v_uo = "[NONE]", v_none
-    else:
-        u_o = agent.tokenizer.decode(input_ids[o_start : o_end + 1], skip_special_tokens=True)
-        v_uo = policy_hidden[o_start : o_end + 1].mean(dim=0)
-
-    candidate_actions = [
-        Action("fs", u_s),
-        Action("fd", u_d),
-        Action("fl", u_l),
-        Action("fo", u_o),
-    ]
-    arg_vecs = [v_us, v_ud, v_ul, v_uo]
-
-    # Query online Model-Based Oracle for optimal action a*
     oracle.env.reset(question)
     oracle.env.observed_doc_ids = set(kept_ids)
     oracle_action_idx = oracle.select_oracle_action(
@@ -233,19 +213,25 @@ def compute_step_losses(
         candidate_actions=candidate_actions,
     )
 
-    action_logits = []
+    raw_scores = []
     for f_idx, v_u in enumerate(arg_vecs):
         w_f = agent.func_embeddings(torch.tensor(f_idx, device=device))
         feat = torch.cat([v_cls, w_f, v_u], dim=-1)
-        action_logits.append(agent.policy_mlp(feat).squeeze(-1))
+        raw_scores.append(agent.policy_mlp(feat).squeeze(-1))
+
+    action_logits = torch.stack(raw_scores)  # Shape: [4] -> (fs, fd, fl, fo)
+
+    # Mask out any disabled retrieval functions before computing cross-entropy
+    for func in ("fs", "fd", "fl"):
+        if func not in agent.active_retrievers:
+            action_logits[FUNC_TO_IDX[func]] = float("-inf")
 
     loss_pi = F.cross_entropy(
-        torch.stack(action_logits).unsqueeze(0),
+        action_logits.unsqueeze(0),
         torch.tensor([oracle_action_idx], device=device),
     )
 
     return loss_phi + loss_l + loss_o + loss_pi
-
 
 def train_aiso(
     agent: AISOAgent,
@@ -260,9 +246,14 @@ def train_aiso(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     agent.to(device)
 
+    # Enable gradient checkpointing on encoders to cut activation memory further
+    agent.belief_encoder.gradient_checkpointing_enable()
+    agent.policy_encoder.gradient_checkpointing_enable()
+
     # Phase 1 (Epochs 1..24): Share belief_encoder and policy_encoder weights
     agent.policy_encoder = agent.belief_encoder
     optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, collate_fn=lambda x: x)
 
@@ -270,23 +261,33 @@ def train_aiso(
         # Phase 2 (Epochs 25..30): Untie encoders and train separately
         if epoch == shared_epochs + 1:
             agent.policy_encoder = copy.deepcopy(agent.belief_encoder).to(device)
+            agent.policy_encoder.gradient_checkpointing_enable()
             optimizer = torch.optim.Adam(agent.parameters(), lr=lr)
+            scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
 
         agent.train()
         total_loss = 0.0
 
         for batch in loader:
-            optimizer.zero_grad()
-            batch_loss = torch.tensor(0.0, device=device)
+            optimizer.zero_grad(set_to_none=True)
+            batch_loss_val = 0.0
+            scale_factor = 1.0 / len(batch)
 
             for sample in batch:
-                batch_loss = batch_loss + compute_step_losses(agent, sample, oracle, device)
+                # Run forward pass in FP16 mixed precision
+                with torch.amp.autocast("cuda", enabled=(device.type == "cuda")):
+                    loss = compute_step_losses(agent, sample, oracle, device) * scale_factor
 
-            batch_loss = batch_loss / len(batch)
-            batch_loss.backward()
+                # Backward immediately per sample so its activation graph is freed right away
+                scaler.scale(loss).backward()
+                batch_loss_val += loss.item()
+
+            scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(agent.parameters(), max_norm=1.0)
-            optimizer.step()
-            total_loss += batch_loss.item()
+            scaler.step(optimizer)
+            scaler.update()
+
+            total_loss += batch_loss_val
 
         avg_loss = total_loss / max(1, len(loader))
         print(f"Epoch {epoch}/{total_epochs} | Loss: {avg_loss:.4f}")

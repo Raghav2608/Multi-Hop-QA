@@ -69,8 +69,7 @@ class AnsweriniRetriever(BaseRetriever):
         pass
     
     def _retrieve(self, query, k=5):
-        # Query is positional: LuceneSearcher names it `q`, FaissSearcher names it `query`.
-        hits = self._searcher.search(query.lower(), k=k, remove_dups=True)
+        hits = self._searcher.search(query.lower(),k=k,remove_dups=True)
         # Fix in AnsweriniRetriever._retrieve:
         return [
             RetrievalResult(document=Document(id=str(hit.docid)), score=hit.score)

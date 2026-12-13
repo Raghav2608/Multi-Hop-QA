@@ -28,6 +28,13 @@ from wikidump_loader.index_wikidump import WikiIndex
 # ADJUST YOUR PARAMETERS HERE
 # ==============================================================================
 CONFIG: Dict[str, Any] = {
+    # Choose ANY subset of ["fs", "fd", "fl"]:
+    # - ["fs", "fd", "fl"] -> Full AISO (BM25 + Dense + Hyperlink)
+    # - ["fs", "fl"]       -> Low-RAM AISO (BM25 + Hyperlink, no FAISS needed!)
+    # - ["fs", "fd"]       -> BM25 + Dense only
+    # - ["fs"]             -> BM25 only
+    "active_retrievers": ["fs", "fl"],
+    
     # --- Dataset & Corpus Paths ---
     "train_data_path": r"C:\Users\ROG\Multi-Hop-QA\hotpot_train_v1.json",
     "wikidump_dir": os.getenv(
@@ -60,7 +67,6 @@ CONFIG: Dict[str, Any] = {
     "learning_rate": 2e-5,         # Adam learning rate (paper uses 2e-5)
     "seed": 42,
 }
-# ==============================================================================
 
 
 def set_seed(seed: int) -> None:
@@ -149,30 +155,34 @@ def main() -> None:
     )
 
     print("2/5 Initializing retrievers (BM25, FAISS, Hyperlink)...")
-    bm25_retriever = retriever_factory(
-        retriever_name="bm25",
-        prebuilt=CONFIG["use_prebuilt_indices"],
-    )
-    faiss_retriever = retriever_factory(
-        retriever_name="faiss",
-        prebuilt=CONFIG["use_prebuilt_indices"],
-    )
-    link_retriever = retriever_factory(
-        retriever_name="link",
-        graph_dir=CONFIG["graph_dir"],
-        wiki_index=wiki_index,
-    )
+    retrievers_map = {}
+
+    if "fs" in CONFIG["active_retrievers"]:
+        retrievers_map["fs"] = retriever_factory(
+            retriever_name="bm25",
+            prebuilt=CONFIG["use_prebuilt_indices"],
+        )
+
+    if "fd" in CONFIG["active_retrievers"]:
+        retrievers_map["fd"] = retriever_factory(
+            retriever_name="faiss",
+            prebuilt=CONFIG["use_prebuilt_indices"],
+        )
+
+    if "fl" in CONFIG["active_retrievers"]:
+        retrievers_map["fl"] = retriever_factory(
+            retriever_name="link",
+            graph_dir=CONFIG["graph_dir"],
+            wiki_index=wiki_index,
+        )
 
     print("3/5 Building POMDP Environment & Oracle...")
     env = AISOEnvironment(
-        retrievers={
-            "fs": bm25_retriever,
-            "fd": faiss_retriever,
-            "fl": link_retriever,
-        },
+        retrievers=retrievers_map,
         wiki_index=wiki_index,
         top_k_cache=CONFIG["top_k_cache"],
     )
+
     oracle = ModelBasedOracle(env=env)
 
     print(f"4/5 Loading training data from {CONFIG['train_data_path']}...")
@@ -193,10 +203,11 @@ def main() -> None:
 
     print(f"5/5 Initializing AISOAgent ({CONFIG['encoder_model']}) and starting training...")
     agent = AISOAgent(
-        model_name=CONFIG["encoder_model"],
-        max_passages=CONFIG["max_passages"],
-        max_len=CONFIG["max_seq_len"],
-        is_multihop=CONFIG["is_multihop"],
+    active_retrievers=CONFIG["active_retrievers"],
+    model_name=CONFIG["encoder_model"],
+    max_passages=CONFIG["max_passages"],
+    max_len=CONFIG["max_seq_len"],
+    is_multihop=CONFIG["is_multihop"],
     )
 
     train_aiso(

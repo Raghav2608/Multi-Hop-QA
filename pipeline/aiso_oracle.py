@@ -1,16 +1,11 @@
+# In pipeline/aiso_oracle.py
 from typing import List, Set
 from pipeline.aiso_env import AISOEnvironment, Action
+from pipeline.aiso_agent import FUNC_TO_IDX
 from wikidump_loader.index_wikidump import WikiRecord
 
 
 class ModelBasedOracle:
-    """
-    Section 3.3 Model-based Oracle:
-    Has access to gold supporting passage IDs and gold answer string.
-    Selects the retrieval action that finds a missing gold passage at the highest rank,
-    or emits `fo` once all gold passages are collected.
-    """
-
     def __init__(self, env: AISOEnvironment):
         self.env = env
 
@@ -24,22 +19,23 @@ class ModelBasedOracle:
         collected_ids = {p.id for p in evidence_set}
         missing_ids = gold_doc_ids - collected_ids
 
-        # If all gold evidence is collected and answer extractor found the answer, choose fo
+        # Choose Answer (index 3) if all gold evidence is collected and answer is extracted
         answer_action = candidate_actions[3]
         if not missing_ids and gold_answer.lower() in answer_action.arg.lower():
             return 3
 
-        # Otherwise greedily pick the retrieval action (fs, fd, fl) whose next unrevealed
-        # passage reaches a missing gold document in the fewest steps
-        best_idx = 0
+        # Default fallback to the first active retriever
+        best_idx = FUNC_TO_IDX[self.env.active_funcs[0]]
         best_steps = float("inf")
 
-        for idx in range(3):
+        for func in self.env.active_funcs:
+            idx = FUNC_TO_IDX[func]
             act = candidate_actions[idx]
             if act.arg == "[NONE]":
                 continue
+
             ranked_ids = self.env._populate_list(act)
-            ptr = self.env.reveal_pointers[(act.func, act.arg)]
+            ptr = self.env.reveal_pointers.get((act.func, act.arg), 0)
 
             steps = 0
             for doc_id in ranked_ids[ptr:]:

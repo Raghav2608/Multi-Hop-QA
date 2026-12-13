@@ -1,4 +1,3 @@
-from rank_bm25 import BM25Okapi
 from .base_retriever import AnsweriniRetriever, RetrievalResult, NoDocumentsException
 from pyserini.search.lucene import LuceneSearcher
 from dotenv import load_dotenv 

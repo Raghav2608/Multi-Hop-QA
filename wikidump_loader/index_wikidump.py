@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from retriever.base_retriever import RetrievalResult, Document
 from typing import Iterable, Iterator
 import urllib.parse
+import warnings
 """
 JSON index for lookup by id, URL in the HotpotQA Wikipedia dump.
 This file features a class for creating and loading a JSON index for finding specific
@@ -253,19 +254,31 @@ class WikiIndex:
         entry = self.ids.get(str(int(page_id)))
         return self._load(*entry) if entry else None
 
-    def _load(self, file_idx: int, line_no: int) -> WikiRecord:
+    def _load(self, file_idx: int, line_no: int) -> WikiRecord | None:
         """
-        Get wiki record from file and line number in cache first,
-        if not unpack file. Return it as an WikiRecord dataclass.
+        Read one record from a file in the WikiDump. Unpack it first
+        if not unpacked. Return it as a WikiRecord dataclass, or None if missing.
         """
-        return WikiRecord.from_json(self._lines(file_idx)[line_no])
+        lines = self._lines(file_idx)
+        if not lines or line_no >= len(lines):
+            return None
+        return WikiRecord.from_json(lines[line_no])
 
     def _read_lines(self, file_idx: int) -> tuple[str, ...]:
         """
         Read contents of a bz2 file from the WikiDump uncompressed tar.
+        Returns an empty tuple if an individual shard file is missing.
         """
-        with bz2.open(self.root / self.files[file_idx], "rt", encoding="utf-8") as f:
-            return tuple(f.readlines())
+        file_path = self.root / self.files[file_idx]
+        if not file_path.exists():
+            warnings.warn(f"Missing WikiDump shard (skipping): {file_path}")
+            return ()
+        try:
+            with bz2.open(file_path, "rt", encoding="utf-8") as f:
+                return tuple(f.readlines())
+        except OSError as e:
+            warnings.warn(f"Corrupt WikiDump shard {file_path} (skipping): {e}")
+            return ()
     
     def iter_records(self) -> Iterator[WikiRecord]:
             """Stream all records sequentially without polluting the LRU cache."""
