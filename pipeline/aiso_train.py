@@ -67,12 +67,9 @@ class AISOBeliefDataset(Dataset):
         chosen_ids = random.sample(list(set(neg_pool)), k=min(num_neg, len(set(neg_pool))))
         records = []
         for doc_id in chosen_ids:
-            try:
-                rec = self.wiki_index.get_by_id(int(doc_id))
-                if rec is not None:
-                    records.append(rec)
-            except FileNotFoundError:
-                continue
+            rec = self.wiki_index.get_by_id(int(doc_id))
+            if rec is not None:
+                records.append(rec)
 
         return records
 
