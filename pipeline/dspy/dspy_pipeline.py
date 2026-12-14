@@ -54,68 +54,49 @@ class HopController(dspy.Signature):
     )
 
 
-class SynthesizeAnswer(dspy.Signature):
-    """Answer the multi-hop question concisely using ONLY the verified supporting passages."""
+class SynthesizeAnswerAndSP(dspy.Signature):
+    """
+    Using ONLY the numbered candidate sentences:
+    1. Select the exact integer sentence indices that justify the answer.
+    2. Write concise step-by-step reasoning.
+    3. Output the short, exact entity or phrase answering the question.
+    """
     question: str = dspy.InputField()
-    verified_context: str = dspy.InputField()
-    reasoning: str = dspy.OutputField(desc="Step-by-step multi-hop reasoning connecting the passages")
+    numbered_sentences: str = dspy.InputField(desc="Lines formatted as 'idx | Title | Sentence'")
+
+    supporting_indices: list[int] = dspy.OutputField(
+        desc="Integer indices from numbered_sentences needed to prove the answer"
+    )
+    reasoning: str = dspy.OutputField(desc="Step-by-step multi-hop reasoning connecting the sentences")
     answer: str = dspy.OutputField(desc="Short, exact entity or phrase answering the question")
 
 
-class SelectSupportingSentences(dspy.Signature):
-    """Select the exact 0-based sentence indices from the candidate sentences that justify the answer."""
-    question: str = dspy.InputField()
-    answer: str = dspy.InputField()
-    numbered_sentences: str = dspy.InputField(desc="Lines formatted as 'idx | Title | Sentence'")
-    selected_indices: list[int] = dspy.OutputField(
-        desc="List of integer indices from numbered_sentences needed to prove the answer"
-    )
-
-
-def extract_sp_pairs(
-    question: str,
-    answer: str,
-    records: List[WikiRecord],
-    sp_selector: dspy.Module,
-) -> List[List[Any]]:
-    """
-    Flattens WikiRecord.text ([paragraph][sentence]) into 0-based per-article
-    sentence indices and uses DSPy to pick the exact [title, sent_id] pairs.
-    """
-    flat_candidates: List[tuple[str, int, str]] = []
+def _build_numbered_sentences(records: List[WikiRecord]) -> Tuple[str, List[Tuple[str, int]]]:
+    """Flattens WikiRecord.text into 'idx | Title | Sentence' and maps idx -> (title, sent_id)."""
     lines: List[str] = []
-
+    idx_map: List[Tuple[str, int]] = []
     for rec in records:
         sent_id = 0
         for para in rec.text:
             for sent in para:
                 clean_sent = sent.strip()
                 if clean_sent:
-                    idx = len(flat_candidates)
-                    flat_candidates.append((rec.title, sent_id, clean_sent))
+                    idx = len(idx_map)
+                    idx_map.append((rec.title, sent_id))
                     lines.append(f"{idx} | {rec.title} | {clean_sent}")
                 sent_id += 1
+    return "\n".join(lines), idx_map
 
-    if not flat_candidates:
-        return []
-
-    out = sp_selector(
-        question=question,
-        answer=answer,
-        numbered_sentences="\n".join(lines),
-    )
-
-    sp_pairs: List[List[Any]] = []
-    seen: set[tuple[str, int]] = set()
-    for idx in out.selected_indices or []:
-        if 0 <= idx < len(flat_candidates):
-            title, sent_id, _ = flat_candidates[idx]
-            if (title, sent_id) not in seen:
-                seen.add((title, sent_id))
-                sp_pairs.append([title, sent_id])
-
-    return sp_pairs
-
+def sp_facts_parse(out,idx_map):
+    sp_facts: List[List[Any]] = []
+    seen_sp: Set[Tuple[str, int]] = set()
+    for idx in out.supporting_indices or []:
+        if 0 <= idx < len(idx_map):
+            pair = idx_map[idx]
+            if pair not in seen_sp:
+                seen_sp.add(pair)
+                sp_facts.append([pair[0], pair[1]])
+    return sp_facts
 
 # ==============================================================================
 # 2. DSPy Multi-Hop Retriever & Reader Module
@@ -146,9 +127,10 @@ class DSPyMultiHopAgent(dspy.Module):
 
         self.init_query = dspy.Predict(InitialQuery)
         self.hop_step = dspy.ChainOfThought(HopController)
-        self.answer_gen = dspy.ChainOfThought(SynthesizeAnswer)
-        self.sp_selector = dspy.Predict(SelectSupportingSentences)
+        self.answer_gen = dspy.ChainOfThought(SynthesizeAnswerAndSP)
 
+
+    
     def _fetch_records(self, query: str, seen_ids: Set[str]) -> List[WikiRecord]:
         """Runs active text retrievers (fs / fd) and resolves unique WikiRecords."""
         candidate_ids: List[str] = []
@@ -276,16 +258,9 @@ class DSPyMultiHopAgent(dspy.Module):
                 break
             evidence.extend(new_records)
 
-        verified_context = self._format_notes(evidence)
-        out = self.answer_gen(question=question, verified_context=verified_context)
-
-        # Extract [title, sent_id] supporting facts directly inside the module
-        sp_facts = extract_sp_pairs(
-            question=question,
-            answer=out.answer or "",
-            records=evidence,
-            sp_selector=self.sp_selector,
-        )
+        numbered_sents, idx_map = _build_numbered_sentences(evidence)
+        out = self.answer_gen(question=question, numbered_sentences=numbered_sents)
+        sp_facts = sp_facts_parse(out,idx_map)
 
         return dspy.Prediction(
             answer=out.answer,
