@@ -3,7 +3,7 @@ from typing import Dict, List, Tuple
 import torch
 
 from pipeline.content_getter import ContentGetter
-from pipeline.asio.aiso_env import AISOEnvironment, Action
+from pipeline.aiso.aiso_env import AISOEnvironment, Action
 from pipeline.aiso.aiso_agent import AISOAgent
 from retriever.base_retriever import Document
 from generator.base_generator import Response
