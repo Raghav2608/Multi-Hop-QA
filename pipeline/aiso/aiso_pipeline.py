@@ -30,8 +30,12 @@ class AISOPipeline(BasePipeline):
             retrievers=["bm25"],
             generators=[],
         )
+
+        print("Initialising wiki index")
         self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
 
+
+        print("Initialising graph retreiver")
         # Build hyperlink retriever using the shared wiki_index
         from retriever.hyperlink_retriever import HyperlinkRetriever
         link_ret = HyperlinkRetriever(
@@ -41,6 +45,7 @@ class AISOPipeline(BasePipeline):
         link_ret.index()
 
         # Map AISO executable function names (fs, fd, fl) to retrievers
+        print("Initialising environment")
         self.env = AISOEnvironment(
             retrievers={
                 "fs": self.retrievers["bm25"].retriever,
@@ -52,12 +57,14 @@ class AISOPipeline(BasePipeline):
 
         self.max_steps = max_steps
         self.device = device
+
+        print("Initialising agent")
         self.agent = AISOAgent(
             active_retrievers=["fl","fs"]
             model_name=model_name,
             is_multihop=is_multihop
         ).to(device)
-
+        
         if checkpoint_path:
             state = torch.load(checkpoint_path, map_location=device)
             self.agent.load_state_dict(state)
