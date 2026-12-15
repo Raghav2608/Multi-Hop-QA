@@ -123,5 +123,18 @@ class AISOPipeline(BasePipeline):
                 o_logits = self.agent.qa_outputs(hidden)
                 final_answer, _ = self.agent._extract_span(o_logits, input_ids, none_pos)
                 #Instead of a Span use an LLM
-
+        
+        resp = Response(
+            id=str(uuid.uuid4()),
+            created_at=datetime.datetime.now(),
+            error=None if final_answer else "missing or empty answer in DSPy prediction",
+            body={
+                "answer": final_answer if final_answer else None,
+                "sp": None,
+            },
+            metadata={
+                "score": None,
+                "supporting_ids": evidence_set
+            }
+        )
         return evidence_set, Response(text=final_answer)
