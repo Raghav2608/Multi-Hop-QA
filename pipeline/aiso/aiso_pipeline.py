@@ -27,7 +27,7 @@ class AISOPipeline(BasePipeline):
         super().__init__(
             root_dir=root_dir,
             index_path=index_path,
-            retrievers=["bm25", "faiss"],
+            retrievers=["bm25"],
             generators=[],
         )
         self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
@@ -44,7 +44,7 @@ class AISOPipeline(BasePipeline):
         self.env = AISOEnvironment(
             retrievers={
                 "fs": self.retrievers["bm25"].retriever,
-                "fd": self.retrievers["faiss"].retriever,
+                # "fd": self.retrievers["faiss"].retriever,
                 "fl": link_ret,
             },
             wiki_index=self.wiki_index,
@@ -53,8 +53,9 @@ class AISOPipeline(BasePipeline):
         self.max_steps = max_steps
         self.device = device
         self.agent = AISOAgent(
+            active_retrievers=["fl","fs"]
             model_name=model_name,
-            is_multihop=is_multihop,
+            is_multihop=is_multihop
         ).to(device)
 
         if checkpoint_path:
@@ -116,4 +117,4 @@ class AISOPipeline(BasePipeline):
                 final_answer, _ = self.agent._extract_span(o_logits, input_ids, none_pos)
                 #Instead of a Span use an LLM
 
-        return evidence_set[:k], Response(text=final_answer)
+        return evidence_set, Response(text=final_answer)
