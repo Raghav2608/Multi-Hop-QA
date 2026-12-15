@@ -137,4 +137,4 @@ class AISOPipeline(BasePipeline):
                 "supporting_ids": evidence_set
             }
         )
-        return evidence_set, Response(text=final_answer)
+        return evidence_set, resp
