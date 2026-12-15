@@ -46,7 +46,11 @@ def main() -> None:
     p.add_argument("--index-path", default=None, help="wiki json index, defaults to WIKIDUMP_JSON_INDEX_PATH")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--min-interval", type=float, default=1.1, help="seconds between LLM API calls (0 on a high-limit plan)")
+    p.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
+    p.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
     args = p.parse_args()
+    if args.retry_errors and not args.resume:
+        p.error("--retry-errors requires --resume")
     load_dotenv(override=True)
     check_split_use(args.split, args.final)
     experiments = expand(yaml.safe_load(Path(args.config).read_text(encoding="utf-8")))
@@ -57,31 +61,47 @@ def main() -> None:
             print(f"== {exp['name']} repeat {rep} -> {out_dir}")
             if args.dry_run:
                 continue
-            if exp["generator"] == "llm":
-                generator = build_llm_generator(exp["k"], exp["oracle"], exp["prompt_version"],
-                                                exp["temperature"], args.min_interval)
-            else:  # extractive readers need torch and transformers, so only import them here
-                from generator.generator_factory import generator_factory
-                generator = generator_factory(exp["generator"])
-            retriever = None
-            if exp["k"] > 0 and not exp["oracle"]:
-                if exp["retriever"] not in retriever_cache:  # load the retriever once and reuse it for every experiment
-                    from pipeline.content_getter import ContentGetter
-                    root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
-                    index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
-                    if not root_dir or not index_path:
-                        sys.exit("Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
-                                 "(or pass --root-dir and --index-path).")
-                    retriever_cache[exp["retriever"]] = ContentGetter(
-                        root_dir=root_dir, index_path=index_path, retriever_name=exp["retriever"])
-                retriever = retriever_cache[exp["retriever"]]
-            ev = HotpotQAEvaluator(retriever, generator, k=exp["k"], out_dir=out_dir, oracle=exp["oracle"])
+            pipeline = None
+            retriever = generator = None
+            if exp["k"] > 0 and not exp["oracle"] and exp["retriever"] == "bm25" and exp["generator"] == "llm":
+                from evaluation.pipeline_setup import build_standard_pipeline
+                from evaluation.llm_setup import install_api_guard
+                root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+                index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+                if not root_dir or not index_path:
+                    sys.exit("Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH")
+                install_api_guard(args.min_interval)
+                pipeline = build_standard_pipeline(root_dir, index_path, exp["prompt_version"], exp["temperature"])
+            else:
+                if exp["generator"] == "llm":
+                    generator = build_llm_generator(exp["k"], exp["oracle"], exp["prompt_version"],
+                                                    exp["temperature"], args.min_interval)
+                else:  # extractive readers need torch and transformers, so only import them here
+                    from generator.generator_factory import generator_factory
+                    generator = generator_factory(exp["generator"])
+                retriever = None
+                if exp["k"] > 0 and not exp["oracle"]:
+                    if exp["retriever"] not in retriever_cache:  # load the retriever once and reuse it for every experiment
+                        from pipeline.content_getter import ContentGetter
+                        root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+                        index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+                        if not root_dir or not index_path:
+                            sys.exit("Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
+                                     "(or pass --root-dir and --index-path).")
+                        retriever_cache[exp["retriever"]] = ContentGetter(
+                            root_dir=root_dir, index_path=index_path, retriever_name=exp["retriever"])
+                    retriever = retriever_cache[exp["retriever"]]
+            ev = HotpotQAEvaluator(retriever, generator, k=exp["k"], out_dir=out_dir,
+                                    oracle=exp["oracle"], pipeline=pipeline)
             examples = ev.load_examples(args.data, limit=args.limit)
             config = {**exp, "split": args.split, "repeat": rep, "dataset": args.data,
-                      "limit": args.limit, "num_examples": len(examples)}
+                      "limit": args.limit, "num_examples": len(examples),
+        "retrieval_paths": {key: os.getenv(key) for key in ("PP_WIKIDUMP_PATH", "WIKIDUMP_JSON_INDEX_PATH", "BM25_INDEX_PATH")},
+        "root_dir_arg": args.root_dir, "index_path_arg": args.index_path,
+                      "pipeline": type(pipeline).__name__ if pipeline is not None else None}
             if args.split == "dev":
                 log_dev_run(out_dir, config)
-            ev.run(examples, config=config)
+            ev.run(examples, config=config, resume=args.resume and (out_dir / "checkpoint.sqlite3").exists(), retry_errors=args.retry_errors)
 
 
 if __name__ == "__main__":

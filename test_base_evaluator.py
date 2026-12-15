@@ -27,6 +27,66 @@ class DummyRetriever:
 
 
 class EvaluatorTests(unittest.TestCase):
+    def test_pipeline_strategy_preserves_evidence(self):
+        from evaluation.pipeline_setup import _ReplayableContentGetter
+        from retriever.base_retriever import Document, RetrievalResult
+        from base_evaluator import Example
+        class LazyGetter:
+            def retrieve_and_get(self, query, k):
+                yield RetrievalResult(Document("1", "text", {"title": "Gold"}), 2.0)
+        class Pipeline:
+            def __init__(self):
+                self.getter = _ReplayableContentGetter(LazyGetter())
+                self.calls = 0
+            def strategy(self, query, k):
+                self.calls += 1
+                evidence = self.getter.retrieve_and_get(query, k)
+                assert len(list(evidence)) == 1
+                return evidence, DummyGenerator().generate(query, evidence)
+        pipeline = Pipeline()
+        ev = HotpotQAEvaluator(pipeline=pipeline, k=5)
+        record = ev.evaluate_one(Example("q", "Who?", "Chief of Protocol",
+                                         {"supporting_facts": [["Gold", 0]]}))
+        self.assertIsNone(record.error)
+        self.assertEqual(pipeline.calls, 1)
+        self.assertEqual(len(record.retrieved), 1)
+        self.assertEqual(record.scores["answer_em"], 1.0)
+        self.assertEqual(record.scores["full_hit@5"], 1.0)
+
+    def test_checkpoint_interrupt_resume(self):
+        from base_evaluator import Example
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = HotpotQAEvaluator(DummyRetriever(), DummyGenerator(), out_dir=tmp)
+            examples = [Example(str(i), "Who?", "Chief of Protocol") for i in range(3)]
+            original = ev.evaluate_one
+            with patch.object(ev, "evaluate_one", side_effect=[original(examples[0]), KeyboardInterrupt()]):
+                with self.assertRaises(KeyboardInterrupt):
+                    ev.run(examples)
+            with patch.object(ev, "evaluate_one", wraps=original) as call:
+                metrics = ev.run(examples, resume=True)
+                self.assertEqual(call.call_count, 2)
+            self.assertEqual(metrics["answer_em"], 1.0)
+            with self.assertRaises(ValueError):
+                ev.run(examples[:2], resume=True)
+            with patch.object(ev, "evaluate_one", wraps=original) as call:
+                ev.run(examples, resume=True)
+                self.assertEqual(call.call_count, 0)
+
+    def test_checkpoint_retry_errors(self):
+        from base_evaluator import Example
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = HotpotQAEvaluator(DummyRetriever(), DummyGenerator(), out_dir=tmp)
+            examples = [Example("q", "Who?", "Chief of Protocol")]
+            failed = ev.evaluate_one(examples[0])
+            failed.error = "temporary failure"
+            with patch.object(ev, "evaluate_one", return_value=failed):
+                ev.run(examples)
+            with patch.object(ev, "evaluate_one", wraps=ev.evaluate_one) as call:
+                ev.run(examples, resume=True, retry_errors=True)
+                self.assertEqual(call.call_count, 1)
+
     def test_normalisation(self):
         # lowercase, article and punctuation stripping all in one go
         self.assertEqual(normalize_answer("The Chief of Protocol!"), "chief of protocol")

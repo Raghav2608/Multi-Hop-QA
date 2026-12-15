@@ -46,6 +46,8 @@ def parse_args():
     parser.add_argument("--out", default=None, help="Output directory (default: runs/<retriever>_<generator>_k<k>)")
     parser.add_argument("--root-dir", default=None, help="Unpacked HotpotQA Wikipedia dump directory; defaults to PP_WIKIDUMP_PATH")
     parser.add_argument("--index-path", default=None, help="Wiki JSON index; defaults to WIKIDUMP_JSON_INDEX_PATH")
+    parser.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
+    parser.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
     return parser.parse_args()
 
 
@@ -86,6 +88,8 @@ def main():
     # override=True so .env wins over anything already in the shell, handy if an old MISTRAL_API_KEY is lying around
     load_dotenv(override=True)
     args = parse_args()
+    if args.retry_errors and not args.resume:
+        raise ValueError("--retry-errors requires --resume")
     check_split_use(args.split, args.final)   # stops the run on the official Dev set unless --final is given
     dev_path = Path(args.dev)
     # check the file now rather than after loading models and indexes
@@ -95,43 +99,55 @@ def main():
     # each config gets its own folder by default so runs don't overwrite each other
     tag = "oracle" if args.oracle else f"{args.retriever}_k{args.k}"
     out_dir = args.out or f"runs/{args.split}/{tag}_{args.generator}"
-    # built before the retriever on purpose, the deberta/electra/roberta ones load a huggingface model here so a bad setup fails early
-    # generator/ is not edited: the prompt version goes through LLMGenerator's own constructor arg
-    # and the temperature is set on the instance afterwards
-    if args.generator == "llm":
-        _install_api_guard(args.min_interval, args.retries)
-        # imported here so llm runs do not need torch or transformers (generator_factory pulls in every reader)
-        from generator.llm import LLMGenerator
-        if args.k == 0 and not args.oracle:
-            # closed-book: LLMGenerator gives an empty answer when it has no passages, so use the closed-book version
-            from evaluation.closed_book import ClosedBookLLMGenerator as LLMGenerator
-        generator = LLMGenerator(prompt_version=args.prompt_version) if args.prompt_version else LLMGenerator()
-    else:
-        from generator.generator_factory import generator_factory
-        generator = generator_factory(args.generator)
-    if args.generator == "llm" and args.temperature is not None:
-        generator.temperature = args.temperature
-
-    if args.k > 0 and not args.oracle:
-        # imported here so closed-book and oracle runs don't need pyserini
-        from pipeline.content_getter import ContentGetter
-        # cli flags win, otherwise fall back to the paths set in .env (see readme)
+    pipeline = None
+    retriever = generator = None
+    use_pipeline = args.k > 0 and not args.oracle and args.retriever == "bm25" and args.generator == "llm"
+    if use_pipeline:
+        from evaluation.pipeline_setup import build_standard_pipeline
         root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
         index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
         if not root_dir or not index_path:
-            raise EnvironmentError(
-                "Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
-                "(or pass --root-dir and --index-path)."
-            )
-        # ContentGetter is retriever + wiki index, the retriever only returns doc ids and the wiki index turns them into passage text
-        retriever = ContentGetter(root_dir=root_dir, index_path=index_path,
-                                  retriever_name=args.retriever)
+            raise EnvironmentError("Set PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH or pass CLI paths")
+        _install_api_guard(args.min_interval, args.retries)
+        pipeline = build_standard_pipeline(root_dir, index_path, args.prompt_version, args.temperature)
     else:
-        # k=0 and oracle runs don't need a retriever
-        retriever = None
+        # built before the retriever on purpose, the deberta/electra/roberta ones load a huggingface model here so a bad setup fails early
+        # generator/ is not edited: the prompt version goes through LLMGenerator's own constructor arg
+        # and the temperature is set on the instance afterwards
+        if args.generator == "llm":
+            _install_api_guard(args.min_interval, args.retries)
+            # imported here so llm runs do not need torch or transformers (generator_factory pulls in every reader)
+            from generator.llm import LLMGenerator
+            if args.k == 0 and not args.oracle:
+                # closed-book: LLMGenerator gives an empty answer when it has no passages, so use the closed-book version
+                from evaluation.closed_book import ClosedBookLLMGenerator as LLMGenerator
+            generator = LLMGenerator(prompt_version=args.prompt_version) if args.prompt_version else LLMGenerator()
+        else:
+            from generator.generator_factory import generator_factory
+            generator = generator_factory(args.generator)
+        if args.generator == "llm" and args.temperature is not None:
+            generator.temperature = args.temperature
+
+        if args.k > 0 and not args.oracle:
+            # imported here so closed-book and oracle runs don't need pyserini
+            from pipeline.content_getter import ContentGetter
+            # cli flags win, otherwise fall back to the paths set in .env (see readme)
+            root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+            index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+            if not root_dir or not index_path:
+                raise EnvironmentError(
+                    "Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH "
+                    "(or pass --root-dir and --index-path)."
+                )
+            # ContentGetter is retriever + wiki index, the retriever only returns doc ids and the wiki index turns them into passage text
+            retriever = ContentGetter(root_dir=root_dir, index_path=index_path,
+                                      retriever_name=args.retriever)
+        else:
+            # k=0 and oracle runs don't need a retriever
+            retriever = None
 
     evaluator = HotpotQAEvaluator(retriever=retriever, generator=generator,
-                                  k=args.k, out_dir=out_dir, oracle=args.oracle)
+                                  k=args.k, out_dir=out_dir, oracle=args.oracle, pipeline=pipeline)
     examples = evaluator.load_examples(dev_path, limit=args.limit)
     # saved as config.json next to the results so keep it complete enough to rerun from, retriever is None for k=0
     config = {
@@ -140,12 +156,16 @@ def main():
         "generator": args.generator, "k": args.k, "oracle": args.oracle,
         "prompt_version": args.prompt_version, "temperature": args.temperature,
         "limit": args.limit, "num_examples": len(examples),
-        "setting": "repo BM25 retriever (pyserini) + HotpotQA wikipedia dump via ContentGetter",
+        "retrieval_paths": {key: os.getenv(key) for key in ("PP_WIKIDUMP_PATH", "WIKIDUMP_JSON_INDEX_PATH", "BM25_INDEX_PATH")},
+        "root_dir_arg": args.root_dir, "index_path_arg": args.index_path,
+        "pipeline": type(pipeline).__name__ if pipeline is not None else None,
+        "setting": ("StandardBM25Pipeline.strategy" if pipeline is not None else
+                    "oracle" if args.oracle else "closed-book" if args.k == 0 else "direct retriever + generator"),
     }
     if args.split == "dev":
         log_dev_run(out_dir, config)
         print(f"[dev ledger] this is Dev run #{dev_run_count()} - report prior Dev use in the paper")
-    metrics = evaluator.run(examples, config=config)
+    metrics = evaluator.run(examples, config=config, resume=args.resume, retry_errors=args.retry_errors)
     # print the summary so you don't have to open metrics.json, and check n_errors since a high number means failures are dragging scores down
     print(json.dumps(metrics, indent=2))
     print(f"\nSaved evaluation artifacts to: {Path(out_dir).resolve()}")
