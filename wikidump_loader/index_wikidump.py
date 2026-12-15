@@ -11,6 +11,7 @@ from retriever.base_retriever import RetrievalResult, Document
 from typing import Iterable, Iterator
 import urllib.parse
 import warnings
+from retriever.retriever_factory import retriever_factory
 """
 JSON index for lookup by id, URL in the HotpotQA Wikipedia dump.
 This file features a class for creating and loading a JSON index for finding specific
@@ -186,6 +187,7 @@ class WikiIndex:
         self.ids: dict[str, list[int]] = data["ids"]
         # Caching
         self.titles: dict[str, int] = data.get("titles", {})
+        self.fallback_searcher = None
         self._lines = lru_cache(maxsize=cache_files)(self._read_lines)
 
     @classmethod
@@ -247,12 +249,28 @@ class WikiIndex:
             "line": entry[1],
         }
 
-    def get_by_id(self, page_id: int):
-        """
-        Given a wiki ID, return the wiki record in full.
-        """
+    def get_by_id(self, page_id: int) -> WikiRecord | None:
         entry = self.ids.get(str(int(page_id)))
-        return self._load(*entry) if entry else None
+        rec = self._load(*entry) if entry else None
+        if rec is not None:
+            return rec
+
+        # Fallback: reconstruct WikiRecord from Pyserini's stored Lucene document
+        searcher = getattr(self, "fallback_searcher", None)
+        if searcher is not None:
+            lucene_doc = searcher.doc(str(int(page_id)))
+            if lucene_doc is not None:
+                payload = json.loads(lucene_doc.raw())
+                title = payload.get("title", "")
+                text_str = payload.get("text", "")
+                sentences = [s.strip() for s in text_str.split(". ") if s.strip()]
+                return WikiRecord(
+                    id=str(int(page_id)),
+                    title=title,
+                    text=[sentences],
+                    out_links=[],
+                )
+        return None
 
     def _load(self, file_idx: int, line_no: int) -> WikiRecord | None:
         """

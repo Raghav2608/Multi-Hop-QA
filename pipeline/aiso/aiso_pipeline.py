@@ -35,7 +35,6 @@ class AISOPipeline(BasePipeline):
         print("Initialising wiki index")
         self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
 
-
         print("Initialising graph retreiver")
         # Build hyperlink retriever using the shared wiki_index
         from retriever.hyperlink_retriever import HyperlinkRetriever
@@ -55,7 +54,7 @@ class AISOPipeline(BasePipeline):
             },
             wiki_index=self.wiki_index,
         )
-
+        self.wiki_index.fallback_searcher = self.retrievers["bm25"].retriever._searcher
         self.max_steps = max_steps
         self.device = device
 
