@@ -11,7 +11,6 @@ from retriever.base_retriever import RetrievalResult, Document
 from typing import Iterable, Iterator
 import urllib.parse
 import warnings
-from retriever.retriever_factory import retriever_factory
 """
 JSON index for lookup by id, URL in the HotpotQA Wikipedia dump.
 This file features a class for creating and loading a JSON index for finding specific
