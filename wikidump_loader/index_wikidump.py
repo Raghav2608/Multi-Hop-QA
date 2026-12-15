@@ -265,6 +265,7 @@ class WikiIndex:
                 sentences = [s.strip() for s in text_str.split(". ") if s.strip()]
                 return WikiRecord(
                     id=str(int(page_id)),
+                    url=title,
                     title=title,
                     text=[sentences]
                 )
