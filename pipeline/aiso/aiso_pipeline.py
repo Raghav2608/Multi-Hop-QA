@@ -60,11 +60,11 @@ class AISOPipeline(BasePipeline):
 
         print("Initialising agent")
         self.agent = AISOAgent(
-            active_retrievers=["fl","fs"]
+            active_retrievers=["fl","fs"],
             model_name=model_name,
             is_multihop=is_multihop
         ).to(device)
-        
+
         if checkpoint_path:
             state = torch.load(checkpoint_path, map_location=device)
             self.agent.load_state_dict(state)
