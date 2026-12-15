@@ -55,11 +55,16 @@ class EvalRecord:
 
 class BaseEvaluator(ABC):
     # retriever is typed Any on purpose, it can be a raw bm25/faiss retriever, a ContentGetter (what evaluate_hotpotqa.py passes) or None when k=0
-    def __init__(self, retriever: Any, generator: BaseGenerator, k: int = 5,
-                 out_dir: str | Path = "runs/latest", oracle: bool = False):
+    def __init__(self, retriever: Any = None, generator: BaseGenerator | None = None, k: int = 5,
+                 out_dir: str | Path = "runs/latest", oracle: bool = False, pipeline: Any = None):
         # k=0 is allowed, it's how we run the no-retrieval ablation
         if k < 0:
             raise ValueError("k must be >= 0 (use 0 to disable retrieval)")
+        if pipeline is not None and (oracle or k == 0):
+            raise ValueError("Pipeline mode requires retrieval and cannot be oracle")
+        if pipeline is None and generator is None:
+            raise ValueError("Provide a generator or pipeline")
+        self.pipeline = pipeline
         self.retriever = retriever
         self.generator = generator
         self.k = k
@@ -147,9 +152,16 @@ class BaseEvaluator(ABC):
         started = time.perf_counter()
         response: Response | None = None
         try:
-            record.retrieved = (self._oracle_passages(example) if self.oracle
-                                else self._retrieve(example.question))
-            response = self.generator.generate(example.question, record.retrieved)
+            if self.pipeline is not None:
+                evidence, response = self.pipeline.strategy(query=example.question, k=self.k)
+                results = list(evidence or [])
+                if not all(isinstance(item, RetrievalResult) for item in results):
+                    raise TypeError("Pipeline must return RetrievalResult evidence")
+                record.retrieved = results
+            else:
+                record.retrieved = (self._oracle_passages(example) if self.oracle
+                                    else self._retrieve(example.question))
+                response = self.generator.generate(example.question, record.retrieved)
             # generators don't raise on failure, they return a Response with .error set (llm one does this for no passages or api errors), so leave prediction empty and let it score 0
             if response.error is not None:
                 record.error = str(response.error)
@@ -243,18 +255,28 @@ class BaseEvaluator(ABC):
         import subprocess
         import sys
         gen = self.generator
+        retriever = self.retriever
+        if self.pipeline is not None:
+            gen = getattr(self.pipeline, "generators", {}).get("llm")
+            retriever = getattr(self.pipeline, "retrievers", {}).get("bm25")
+            retriever = getattr(retriever, "getter", retriever)
         info: dict[str, Any] = {
             "time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "python": sys.version.split()[0], "platform": platform.platform(),
             "k": self.k, "oracle_passages": self.oracle,
-            "generator_class": type(gen).__name__,
-            "retriever_class": type(self.retriever).__name__ if self.retriever is not None else None,
+            "pipeline_class": type(self.pipeline).__name__ if self.pipeline is not None else None,
+            "generator_class": type(gen).__name__ if gen is not None else None,
+            "retriever_class": type(retriever).__name__ if retriever is not None else None,
         }
         for attr in ("model_name", "temperature", "max_tokens", "prompt_type", "prompt_version"):
             if hasattr(gen, attr):
                 info[f"generator_{attr}"] = getattr(gen, attr)
-        if hasattr(self.retriever, "corpus_stats"):
-            info["corpus"] = self.retriever.corpus_stats
+        prompt = getattr(getattr(gen, "prompt_manager", None), "current_prompt", None)
+        if prompt is not None:
+            info["generator_prompt_type"] = prompt.prompt_name
+            info["generator_prompt_version"] = prompt.prompt_version
+        if hasattr(retriever, "corpus_stats"):
+            info["corpus"] = retriever.corpus_stats
         try:
             info["git_commit"] = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
                                                 text=True, timeout=5).stdout.strip() or None
@@ -262,15 +284,26 @@ class BaseEvaluator(ABC):
             info["git_commit"] = None
         return info
 
-    def run(self, examples: list[Example], config: dict[str, Any] | None = None) -> dict[str, Any]:
-        # questions run one at a time, slow for the full dev set but keeps rate limits and ordering simple
-        records = [self.evaluate_one(example) for example in examples]
-        metrics = self.aggregate(records)
-        config = {**(config or {}), "provenance": self.provenance()}
-        self.save(records, metrics, config)
-        with (self.out_dir / "breakdown.json").open("w", encoding="utf-8") as f:
-            json.dump(self.breakdown(records), f, indent=2, ensure_ascii=False)
-        return metrics
+    def run(self, examples: list[Example], config: dict[str, Any] | None = None,
+            resume: bool = False, retry_errors: bool = False) -> dict[str, Any]:
+        from evaluation.checkpoint import Checkpoint
+        provenance = self.provenance()
+        config = {**(config or {}), "provenance": provenance}
+        with Checkpoint(self.out_dir, examples, config, resume) as checkpoint:
+            records = []
+            for i, example in enumerate(examples, 1):
+                record = checkpoint.get(example.id)
+                if record is None or (retry_errors and record.error is not None):
+                    record = self.evaluate_one(example)
+                    checkpoint.put(record, self._record_to_json(record))
+                records.append(record)
+                if i == 1 or i % 25 == 0 or i == len(examples):
+                    print(f"[evaluation] {i}/{len(examples)} questions", flush=True)
+            metrics = self.aggregate(records)
+            self.save(records, metrics, config)
+            with (self.out_dir / "breakdown.json").open("w", encoding="utf-8") as f:
+                json.dump(self.breakdown(records), f, indent=2, ensure_ascii=False)
+            return metrics
 
     def _record_to_json(self, record: EvalRecord) -> dict[str, Any]:
         # RetrievalResult/Document aren't json friendly so flatten the bits we care about into plain dicts
