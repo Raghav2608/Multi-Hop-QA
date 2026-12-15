@@ -266,8 +266,7 @@ class WikiIndex:
                 return WikiRecord(
                     id=str(int(page_id)),
                     title=title,
-                    text=[sentences],
-                    out_links=[],
+                    text=[sentences]
                 )
         return None
 
