@@ -71,20 +71,35 @@ class SynthesizeAnswerAndSP(dspy.Signature):
     answer: str = dspy.OutputField(desc="Short, exact entity or phrase answering the question")
 
 
-def _build_numbered_sentences(records: List[WikiRecord]) -> Tuple[str, List[Tuple[str, int]]]:
-    """Flattens WikiRecord.text into 'idx | Title | Sentence' and maps idx -> (title, sent_id)."""
+from wikidump_loader.index_wikidump import WikiRecord, normalize_title
+
+
+def _build_numbered_sentences(
+    records: List[WikiRecord],
+    max_sents_per_doc: int = 10,
+) -> Tuple[str, List[Tuple[str, int]]]:
+    """
+    Aligns WikiRecord sentences to HotpotQA's 0-based lead-paragraph sentence IDs:
+    - Restricts to the lead paragraph (`rec.text[:1]`).
+    - Strips a leading duplicate title line (`sent == rec.title`) before counting `sent_id = 0`.
+    """
     lines: List[str] = []
     idx_map: List[Tuple[str, int]] = []
+
     for rec in records:
-        sent_id = 0
-        for para in rec.text:
-            for sent in para:
-                clean_sent = sent.strip()
-                if clean_sent:
-                    idx = len(idx_map)
-                    idx_map.append((rec.title, sent_id))
-                    lines.append(f"{idx} | {rec.title} | {clean_sent}")
-                sent_id += 1
+        if not rec.text or not rec.text[0]:
+            continue
+
+        lead_sents = [s.strip() for s in rec.text[0] if s.strip()]
+        # Drop sentence 0 if the WikiDump prepended the article title
+        if lead_sents and normalize_title(lead_sents[0]) == normalize_title(rec.title):
+            lead_sents = lead_sents[1:]
+
+        for sent_id, clean_sent in enumerate(lead_sents[:max_sents_per_doc]):
+            idx = len(idx_map)
+            idx_map.append((rec.title, sent_id))
+            lines.append(f"{idx} | {rec.title} | {clean_sent}")
+
     return "\n".join(lines), idx_map
 
 def sp_facts_parse(out,idx_map):
