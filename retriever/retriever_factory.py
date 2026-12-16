@@ -11,6 +11,7 @@ def retriever_factory(
     prebuilt: bool = True,
     graph_dir: str | None = None,
     wiki_index: Any = None,
+    **kwargs
 ):
     retriever_dict: dict[str, type[BaseRetriever]] = {
         "bm25": BM25Retriever,
@@ -19,10 +20,10 @@ def retriever_factory(
     }
     retriever_cls = retriever_dict[retriever_name]
     if issubclass(retriever_cls, AnsweriniRetriever):
-        retriever = retriever_cls(prebuilt=prebuilt)
+        retriever = retriever_cls(prebuilt=prebuilt, **kwargs)
         retriever.index(documents=documents)
     elif retriever_cls is HyperlinkRetriever:
-        retriever = retriever_cls(graph_dir=graph_dir, wiki_index=wiki_index)
+        retriever = retriever_cls(graph_dir=graph_dir, wiki_index=wiki_index,**kwargs)
         retriever.index(documents=documents)
     else:
         retriever = retriever_cls()
