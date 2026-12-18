@@ -4,14 +4,58 @@ import datetime
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
-
 import dspy
-
 from generator.base_generator import Response
 from pipeline.full_pipeline import BasePipeline
 from retriever.base_retriever import BaseRetriever, Document
 from retriever.hyperlink_retriever import HyperlinkRetriever
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord, normalize_title
+import os
+import dspy
+from dspy.lm15 import AccessPolicy, EndpointSupport, OpenAIChatCompat, ProviderDefinition
+import time
+import threading
+
+class RateLimitedMistralLM(dspy.LM):
+    """Enforces a minimum interval between Mistral API calls and retries 429s."""
+    def __init__(self, model: str, min_interval: float = 1.1, **kwargs):
+        super().__init__(model=model, num_retries=6, **kwargs)
+        self.min_interval = min_interval
+        self._lock = threading.Lock()
+        self._last_call = 0.0
+
+    def __call__(self, *args, **kwargs):
+        with self._lock:
+            elapsed = time.monotonic() - self._last_call
+            if elapsed < self.min_interval:
+                time.sleep(self.min_interval - elapsed)
+            self._last_call = time.monotonic()
+        return super().__call__(*args, **kwargs)
+
+# 2. Register KCL ARC-AI with DSPy's lm15 provider registry
+dspy.lm15.register_provider(
+    ProviderDefinition.chat(
+        AccessPolicy(
+            provider="kcl_ai",
+            supports=EndpointSupport(complete=True, stream=True, models=True),
+            auth_modes=("bearer",),
+            env_keys=("KCL_API_KEY",),
+            base_url="https://ai.create.kcl.ac.uk/api/v1",
+        ),
+        compat=OpenAIChatCompat(max_tokens_field="max_tokens"),
+        aliases=(),
+    ),
+    replace=True,
+)
+
+lm = RateLimitedMistralLM(
+    model="kcl_ai/arc:lite",
+    api_base="https://ai.create.kcl.ac.uk/api/v1",
+    min_interval=2,
+    temperature=0.0,
+    max_tokens=1024,
+)
+dspy.configure(lm=lm)
 
 RET_MAP = {
     "bm25": "fs",
