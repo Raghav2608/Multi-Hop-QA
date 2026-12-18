@@ -296,6 +296,9 @@ class BaseEvaluator(ABC):
                 if record is None or (retry_errors and record.error is not None):
                     record = self.evaluate_one(example)
                     checkpoint.put(record, self._record_to_json(record))
+                    if record.error and any(marker in record.error.lower() for marker in
+                                            ('ratelimiterror', 'rate limit exceeded', 'rate_limited', 'authenticationerror', 'permissiondeniederror')):
+                        raise RuntimeError('API unavailable after retries. Progress saved; resume with --resume --retry-errors after resolving API limits.')
                 records.append(record)
                 if i == 1 or i % 25 == 0 or i == len(examples):
                     print(f"[evaluation] {i}/{len(examples)} questions", flush=True)
