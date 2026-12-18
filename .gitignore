@@ -273,3 +273,5 @@ __pycache__/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+dev_runs.jsonl
+runs/fullwiki/dev/bm25_k5_backup//runs/fullwiki/dev/bm25_k5/records.jsonl

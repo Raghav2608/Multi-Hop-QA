@@ -1,0 +1,31 @@
+{
+  "type": {
+    "bridge": {
+      "n": 18,
+      "answer_em": 0.3888888888888889,
+      "answer_f1": 0.3888888888888889
+    },
+    "comparison": {
+      "n": 2,
+      "answer_em": 0.5,
+      "answer_f1": 0.5
+    }
+  },
+  "level": {
+    "easy": {
+      "n": 5,
+      "answer_em": 0.6,
+      "answer_f1": 0.6
+    },
+    "hard": {
+      "n": 1,
+      "answer_em": 0.0,
+      "answer_f1": 0.0
+    },
+    "medium": {
+      "n": 14,
+      "answer_em": 0.35714285714285715,
+      "answer_f1": 0.35714285714285715
+    }
+  }
+}

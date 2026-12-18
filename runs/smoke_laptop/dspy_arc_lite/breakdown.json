@@ -1,0 +1,57 @@
+{
+  "type": {
+    "bridge": {
+      "n": 5,
+      "answer_em": 0.4,
+      "answer_f1": 0.4,
+      "full_hit@1": 0.0,
+      "full_hit@10": 0.4,
+      "full_hit@2": 0.4,
+      "full_hit@5": 0.4,
+      "recall@1": 0.4,
+      "recall@10": 0.7,
+      "recall@2": 0.7,
+      "recall@5": 0.7
+    }
+  },
+  "level": {
+    "easy": {
+      "n": 1,
+      "answer_em": 1.0,
+      "answer_f1": 1.0,
+      "full_hit@1": 0.0,
+      "full_hit@10": 0.0,
+      "full_hit@2": 0.0,
+      "full_hit@5": 0.0,
+      "recall@1": 0.5,
+      "recall@10": 0.5,
+      "recall@2": 0.5,
+      "recall@5": 0.5
+    },
+    "medium": {
+      "n": 4,
+      "answer_em": 0.25,
+      "answer_f1": 0.25,
+      "full_hit@1": 0.0,
+      "full_hit@10": 0.5,
+      "full_hit@2": 0.5,
+      "full_hit@5": 0.5,
+      "recall@1": 0.375,
+      "recall@10": 0.75,
+      "recall@2": 0.75,
+      "recall@5": 0.75
+    }
+  },
+  "conditional_on_retrieval": {
+    "all_gold_retrieved": {
+      "n": 2,
+      "answer_em": 0.5,
+      "answer_f1": 0.5
+    },
+    "gold_missing": {
+      "n": 3,
+      "answer_em": 0.3333333333333333,
+      "answer_f1": 0.3333333333333333
+    }
+  }
+}

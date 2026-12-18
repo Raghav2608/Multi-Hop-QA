@@ -1,0 +1,43 @@
+{
+  "all_gold_found": 0.25037137069547605,
+  "answer_em": 0.35205941931127616,
+  "answer_f1": 0.46860751893370717,
+  "answer_precision": 0.4878645897005908,
+  "answer_recall": 0.47759532780971004,
+  "full_hit@1": 0.0,
+  "full_hit@2": 0.13031735313977041,
+  "full_hit@5": 0.25037137069547605,
+  "mrr_first_gold": 0.7151721809588116,
+  "recall@1": 0.3234301147873059,
+  "recall@2": 0.43396353814989874,
+  "recall@5": 0.5355840648210668,
+  "n": 7405,
+  "n_errors": 73,
+  "n_no_passages": 0,
+  "n_api_errors": 63,
+  "n_empty_predictions": 73,
+  "sp_predicted_fraction": 0.0,
+  "n_clean": 7332,
+  "answer_em_excl_errors": 0.3555646481178396,
+  "answer_f1_excl_errors": 0.4732731420763914,
+  "mean_latency_s": 9.674412317731283,
+  "retrieval_enabled": 1.0,
+  "ci95": {
+    "answer_em": {
+      "mean": 0.35205941931127616,
+      "ci95_low": 0.3409858203916273,
+      "ci95_high": 0.36299797434166103
+    },
+    "answer_f1": {
+      "mean": 0.46860751893370717,
+      "ci95_low": 0.4581782047082594,
+      "ci95_high": 0.47896053428362434
+    },
+    "full_hit@5": {
+      "mean": 0.25037137069547605,
+      "ci95_low": 0.24051316677920323,
+      "ci95_high": 0.26036461850101283
+    }
+  },
+  "wall_time_s_total": 71639.02321280015
+}

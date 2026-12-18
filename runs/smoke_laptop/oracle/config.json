@@ -1,0 +1,38 @@
+{
+  "run_name": null,
+  "dataset": "C:\\NLP\\data\\splits\\train_heldout.json",
+  "split": "train_heldout",
+  "retriever": null,
+  "generator": "llm",
+  "k": 10,
+  "oracle": true,
+  "prompt_version": null,
+  "temperature": null,
+  "limit": 20,
+  "num_examples": 20,
+  "retrieval_paths": {
+    "PP_WIKIDUMP_PATH": "C:/NLP/data/kaggle/datasets/raghavbaheti/hopot-qa/versions/2/hotpotQA/hotpotQA/hotpotqa_fullwiki_dump/enwiki-20171001-pages-meta-current-withlinks-processed",
+    "WIKIDUMP_JSON_INDEX_PATH": "C:/NLP/indexes/wikidump_index.json",
+    "BM25_INDEX_PATH": "C:\\NLP\\indexes\\pyserini\\indexes\\lucene-inverted.beir-v1.0.0-hotpotqa.multifield.20221116.505594.1d9f75122d4b50cb33cccaa125640a38"
+  },
+  "root_dir_arg": null,
+  "index_path_arg": null,
+  "pipeline": null,
+  "setting": "oracle",
+  "provenance": {
+    "time_utc": "2026-12-17T18:45:33Z",
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "k": 10,
+    "oracle_passages": true,
+    "pipeline_class": null,
+    "generator_class": "LLMGenerator",
+    "retriever_class": null,
+    "generator_model_name": "mistral/mistral-small-latest",
+    "generator_temperature": 0.1,
+    "generator_max_tokens": 1024,
+    "generator_prompt_type": "meta",
+    "generator_prompt_version": "v1",
+    "git_commit": null
+  }
+}
