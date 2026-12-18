@@ -9,6 +9,7 @@ from generator.base_generator import Response
 from pipeline.full_pipeline import BasePipeline
 from retriever.base_retriever import BaseRetriever, Document
 from retriever.hyperlink_retriever import HyperlinkRetriever
+from retriever.faiss_retriever import FaissRetriever
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord, normalize_title
 import os
 import dspy
@@ -339,7 +340,9 @@ class DSPyPipeline(BasePipeline):
         root_dir: str,
         index_path: str,
         graph_dir: str,
-        retriever_names: List[str] = ["bm25", "link"],
+        faiss_index_path:str,
+        device:str = "cpu",
+        retriever_names: List[str] = ["bm25", "link","faiss"],
         max_hops: int = 3,
         k_per_hop: int = 4,
     ):
@@ -363,6 +366,10 @@ class DSPyPipeline(BasePipeline):
             )
             link_ret.index()
             ret_dict["fl"] = link_ret
+        
+        if "faiss" in retriever_names:
+            faiss_index = FaissRetriever(index_name_or_path=faiss_index_path,device=device)
+            ret_dict["fd"] = faiss_index
 
         self.agent = DSPyMultiHopAgent(
             retrievers=ret_dict,
