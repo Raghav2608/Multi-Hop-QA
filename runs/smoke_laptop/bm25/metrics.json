@@ -1,0 +1,43 @@
+{
+  "all_gold_found": 0.3,
+  "answer_em": 0.45,
+  "answer_f1": 0.5083333333333333,
+  "answer_precision": 0.4916666666666667,
+  "answer_recall": 0.55,
+  "full_hit@1": 0.0,
+  "full_hit@2": 0.2,
+  "full_hit@5": 0.3,
+  "mrr_first_gold": 0.8125,
+  "recall@1": 0.375,
+  "recall@2": 0.525,
+  "recall@5": 0.6,
+  "n": 20,
+  "n_errors": 0,
+  "n_no_passages": 0,
+  "n_api_errors": 0,
+  "n_empty_predictions": 0,
+  "sp_predicted_fraction": 0.0,
+  "n_clean": 20,
+  "answer_em_excl_errors": 0.45,
+  "answer_f1_excl_errors": 0.5083333333333333,
+  "mean_latency_s": 10.601193455000248,
+  "retrieval_enabled": 1.0,
+  "ci95": {
+    "answer_em": {
+      "mean": 0.45,
+      "ci95_low": 0.25,
+      "ci95_high": 0.65
+    },
+    "answer_f1": {
+      "mean": 0.5083333333333333,
+      "ci95_low": 0.3,
+      "ci95_high": 0.7166666666666666
+    },
+    "full_hit@5": {
+      "mean": 0.3,
+      "ci95_low": 0.1,
+      "ci95_high": 0.5
+    }
+  },
+  "wall_time_s_total": 212.02386910000496
+}

@@ -263,3 +263,15 @@ hotpot_train_v1.1.json
 hotpot_dev_distractor_v1.json
 corpus/
 splits/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+dev_runs.jsonl
+runs/fullwiki/dev/bm25_k5_backup//runs/fullwiki/dev/bm25_k5/records.jsonl

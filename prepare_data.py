@@ -25,7 +25,7 @@ def to_official(ex):
 
 
 def main(out_dir="."):
-    ds = load_dataset("hotpotqa/hotpot_qa", "distractor")
+    ds = load_dataset("hotpotqa/hotpot_qa", "distractor", token=False)
     # hugging face calls the dev set "validation"
     for split, name in (("train", "hotpot_train_v1.1.json"), ("validation", "hotpot_dev_distractor_v1.json")):
         rows = [to_official(ex) for ex in ds[split]]

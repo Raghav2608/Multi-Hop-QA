@@ -1,0 +1,51 @@
+{
+  "type": {
+    "bridge": {
+      "n": 5918,
+      "answer_em": 0.6057789793849273,
+      "answer_f1": 0.7800100858256458,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.9998310239945928,
+      "full_hit@5": 1.0,
+      "recall@1": 0.5,
+      "recall@2": 0.9999155119972963,
+      "recall@5": 1.0
+    },
+    "comparison": {
+      "n": 1487,
+      "answer_em": 0.6819098856758574,
+      "answer_f1": 0.7764917971739319,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.9993275050437121,
+      "full_hit@5": 1.0,
+      "recall@1": 0.5,
+      "recall@2": 0.9996637525218561,
+      "recall@5": 1.0
+    }
+  },
+  "level": {
+    "hard": {
+      "n": 7405,
+      "answer_em": 0.6210668467251856,
+      "answer_f1": 0.7793035773550046,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.999729912221472,
+      "full_hit@5": 1.0,
+      "recall@1": 0.5,
+      "recall@2": 0.999864956110736,
+      "recall@5": 1.0
+    }
+  },
+  "conditional_on_retrieval": {
+    "all_gold_retrieved": {
+      "n": 7405,
+      "answer_em": 0.6210668467251856,
+      "answer_f1": 0.7793035773550046
+    },
+    "gold_missing": {
+      "n": 0,
+      "answer_em": null,
+      "answer_f1": null
+    }
+  }
+}

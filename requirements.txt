@@ -16,3 +16,4 @@ matplotlib
 ipykernel
 # loading hotpotqa from hugging face (prepare_data.py)
 datasets
+dspy==3.5.0

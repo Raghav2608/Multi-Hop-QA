@@ -45,7 +45,8 @@ def main() -> None:
     p.add_argument("--root-dir", default=None, help="unpacked wikipedia dump folder, defaults to PP_WIKIDUMP_PATH")
     p.add_argument("--index-path", default=None, help="wiki json index, defaults to WIKIDUMP_JSON_INDEX_PATH")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--min-interval", type=float, default=1.1, help="seconds between LLM API calls (0 on a high-limit plan)")
+    p.add_argument("--min-interval", type=float, default=10.0, help="minimum seconds after each API attempt")
+    p.add_argument("--retries", type=int, default=5, help="Explicit retries on transient API errors")
     p.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
     p.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
     args = p.parse_args()
@@ -70,12 +71,12 @@ def main() -> None:
                 index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
                 if not root_dir or not index_path:
                     sys.exit("Retrieval requires PP_WIKIDUMP_PATH and WIKIDUMP_JSON_INDEX_PATH")
-                install_api_guard(args.min_interval)
+                install_api_guard(args.min_interval, args.retries)
                 pipeline = build_standard_pipeline(root_dir, index_path, exp["prompt_version"], exp["temperature"])
             else:
                 if exp["generator"] == "llm":
                     generator = build_llm_generator(exp["k"], exp["oracle"], exp["prompt_version"],
-                                                    exp["temperature"], args.min_interval)
+                                                    exp["temperature"], args.min_interval, args.retries)
                 else:  # extractive readers need torch and transformers, so only import them here
                     from generator.generator_factory import generator_factory
                     generator = generator_factory(exp["generator"])

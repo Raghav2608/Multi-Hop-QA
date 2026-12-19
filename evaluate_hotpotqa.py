@@ -37,9 +37,9 @@ def parse_args():
     parser.add_argument("--oracle", action="store_true", help="give the reader the gold paragraphs (reader upper bound)")
     parser.add_argument("--prompt-version", default=None, help="prompt version for the llm generator (e.g. v1, v2)")
     parser.add_argument("--temperature", type=float, default=None, help="llm sampling temperature")
-    parser.add_argument("--min-interval", type=float, default=1.1,
-                        help="minimum seconds between LLM API calls (free Mistral tier allows ~1 request/second; use 0 on a paid plan)")
-    parser.add_argument("--retries", type=int, default=8, help="LiteLLM retries (with backoff) on rate-limit / transient API errors")
+    parser.add_argument("--min-interval", type=float, default=10.0,
+                        help="Minimum seconds after each API attempt; tune to your account limits")
+    parser.add_argument("--retries", type=int, default=5, help="Explicit retries on rate-limit / transient API errors")
     parser.add_argument("--run-name", default=None, help="label stored in config.json")
     parser.add_argument("--generator", default="llm", choices=["llm", "deberta", "electra", "roberta"])
     parser.add_argument("--limit", type=int, default=None, help="Optional number of examples for a smoke test")
@@ -48,40 +48,21 @@ def parse_args():
     parser.add_argument("--index-path", default=None, help="Wiki JSON index; defaults to WIKIDUMP_JSON_INDEX_PATH")
     parser.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
     parser.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
+    parser.add_argument("--pipeline", choices=["standard", "aiso", "dspy"], default="standard")
+    parser.add_argument("--graph-dir", default=None)
+    parser.add_argument("--aiso-checkpoint", default=None)
+    parser.add_argument("--aiso-model", default="google/electra-base-discriminator")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--max-steps", type=int, default=100)
+    parser.add_argument("--max-hops", type=int, default=3)
+    parser.add_argument("--k-per-hop", type=int, default=4)
+    parser.add_argument("--dspy-model", default="mistral/mistral-small-latest")
     return parser.parse_args()
 
 
 def _install_api_guard(min_interval: float, retries: int) -> None:
-    """Throttle and retry the llm calls without touching generator/, by wrapping the call_llm name it uses.
-    Without this a rate-limited run quietly turns most questions into empty answers."""
-    import time
-    import generator.llm as gen_llm
-    import evaluation.closed_book as closed_book
-    try:
-        import litellm
-        litellm.suppress_debug_info = True   # hides litellm's "Provider List / Give Feedback" footers
-    except Exception:
-        pass
-    original = gen_llm.call_llm
-    state = {"last": 0.0}
-
-    def guarded(model, temperature, messages, **kwargs):
-        wait = min_interval - (time.monotonic() - state["last"])
-        if wait > 0:
-            time.sleep(wait)
-        kwargs.setdefault("num_retries", retries)
-        try:
-            return original(model, temperature, messages, **kwargs)
-        except Exception as exc:
-            # print the actual reason (rate limit, bad request, auth...) instead of litellm's generic footer
-            state["errors"] = state.get("errors", 0) + 1
-            print(f"[API ERROR #{state['errors']}] {type(exc).__name__}: {str(exc)[:300]}", flush=True)
-            raise
-        finally:
-            state["last"] = time.monotonic()
-
-    gen_llm.call_llm = guarded
-    closed_book.call_llm = guarded
+    from evaluation.llm_setup import install_api_guard
+    install_api_guard(min_interval, retries)
 
 
 def main():
@@ -99,10 +80,26 @@ def main():
     # each config gets its own folder by default so runs don't overwrite each other
     tag = "oracle" if args.oracle else f"{args.retriever}_k{args.k}"
     out_dir = args.out or f"runs/{args.split}/{tag}_{args.generator}"
+    if args.pipeline != "standard" and not args.out:
+        out_dir = f"runs/{args.split}/{args.pipeline}"
     pipeline = None
     retriever = generator = None
     use_pipeline = args.k > 0 and not args.oracle and args.retriever == "bm25" and args.generator == "llm"
-    if use_pipeline:
+    if args.pipeline != "standard":
+        if not use_pipeline or args.prompt_version is not None:
+            raise ValueError("Adaptive pipelines require positive k, BM25, no oracle or prompt override")
+        args.graph_dir = args.graph_dir or os.getenv("WIKI_GRAPH_DIR")
+        root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
+        index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
+        if not all((root_dir, index_path, args.graph_dir)):
+            raise ValueError("Set Wikipedia paths and --graph-dir or WIKI_GRAPH_DIR")
+        if not all((Path(args.graph_dir) / f).is_file() for f in ("wiki_graph.npz", "node_ids.npy")):
+            raise ValueError("Build the hyperlink graph first using build_eval_graph.py")
+        if args.pipeline == "aiso" and not (args.aiso_checkpoint and Path(args.aiso_checkpoint).is_file()):
+            raise ValueError("AISO requires a trained --aiso-checkpoint file")
+        from evaluation.pipeline_adapters import build_adaptive
+        pipeline = build_adaptive(args, root_dir, index_path)
+    elif use_pipeline:
         from evaluation.pipeline_setup import build_standard_pipeline
         root_dir = args.root_dir or os.getenv("PP_WIKIDUMP_PATH")
         index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
@@ -115,13 +112,9 @@ def main():
         # generator/ is not edited: the prompt version goes through LLMGenerator's own constructor arg
         # and the temperature is set on the instance afterwards
         if args.generator == "llm":
-            _install_api_guard(args.min_interval, args.retries)
-            # imported here so llm runs do not need torch or transformers (generator_factory pulls in every reader)
-            from generator.llm import LLMGenerator
-            if args.k == 0 and not args.oracle:
-                # closed-book: LLMGenerator gives an empty answer when it has no passages, so use the closed-book version
-                from evaluation.closed_book import ClosedBookLLMGenerator as LLMGenerator
-            generator = LLMGenerator(prompt_version=args.prompt_version) if args.prompt_version else LLMGenerator()
+            from evaluation.llm_setup import build_llm_generator
+            generator = build_llm_generator(args.k, args.oracle, args.prompt_version,
+                                            args.temperature, args.min_interval, args.retries)
         else:
             from generator.generator_factory import generator_factory
             generator = generator_factory(args.generator)
@@ -162,6 +155,9 @@ def main():
         "setting": ("StandardBM25Pipeline.strategy" if pipeline is not None else
                     "oracle" if args.oracle else "closed-book" if args.k == 0 else "direct retriever + generator"),
     }
+    if args.pipeline != "standard":
+        config.update(pipeline=type(pipeline.pipeline).__name__, setting=type(pipeline.pipeline).__name__ + ".strategy",
+                      adaptive={key: getattr(args, key) for key in ("pipeline", "graph_dir", "aiso_checkpoint", "aiso_model", "device", "max_steps", "max_hops", "k_per_hop", "dspy_model")})
     if args.split == "dev":
         log_dev_run(out_dir, config)
         print(f"[dev ledger] this is Dev run #{dev_run_count()} - report prior Dev use in the paper")

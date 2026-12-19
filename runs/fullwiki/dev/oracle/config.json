@@ -1,0 +1,38 @@
+{
+  "run_name": null,
+  "dataset": "/content/qa_project/Multi-Hop-QA-main/hotpot_dev_distractor_v1.json",
+  "split": "dev",
+  "retriever": null,
+  "generator": "llm",
+  "k": 5,
+  "oracle": true,
+  "prompt_version": null,
+  "temperature": null,
+  "limit": null,
+  "num_examples": 7405,
+  "retrieval_paths": {
+    "PP_WIKIDUMP_PATH": null,
+    "WIKIDUMP_JSON_INDEX_PATH": null,
+    "BM25_INDEX_PATH": null
+  },
+  "root_dir_arg": null,
+  "index_path_arg": null,
+  "pipeline": null,
+  "setting": "oracle",
+  "provenance": {
+    "time_utc": "2026-12-14T02:52:55Z",
+    "python": "3.13.18",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "k": 5,
+    "oracle_passages": true,
+    "pipeline_class": null,
+    "generator_class": "LLMGenerator",
+    "retriever_class": null,
+    "generator_model_name": "mistral/mistral-small-latest",
+    "generator_temperature": 0.1,
+    "generator_max_tokens": 1024,
+    "generator_prompt_type": "meta",
+    "generator_prompt_version": "v1",
+    "git_commit": null
+  }
+}
