@@ -5,6 +5,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 import dspy
+import time
+import threading
 from generator.base_generator import Response
 from pipeline.full_pipeline import BasePipeline
 from retriever.base_retriever import BaseRetriever, Document
@@ -14,8 +16,7 @@ from wikidump_loader.index_wikidump import WikiIndex, WikiRecord, normalize_titl
 import os
 import dspy
 from dspy.lm15 import AccessPolicy, EndpointSupport, OpenAIChatCompat, ProviderDefinition
-import time
-import threading
+from wikidump_loader.index_wikidump import WikiRecord, normalize_title
 
 class RateLimitedMistralLM(dspy.LM):
     """Enforces a minimum interval between Mistral API calls and retries 429s."""
@@ -116,29 +117,34 @@ class SynthesizeAnswerAndSP(dspy.Signature):
     answer: str = dspy.OutputField(desc="Short, exact entity or phrase answering the question")
 
 
-from wikidump_loader.index_wikidump import WikiRecord, normalize_title
-
-
 def _build_numbered_sentences(
     records: List[WikiRecord],
     max_sents_per_doc: int = 10,
 ) -> Tuple[str, List[Tuple[str, int]]]:
     """
-    Aligns WikiRecord sentences to HotpotQA's 0-based lead-paragraph sentence IDs:
-    - Restricts to the lead paragraph (`rec.text[:1]`).
-    - Strips a leading duplicate title line (`sent == rec.title`) before counting `sent_id = 0`.
+    Flattens the lead paragraph of each WikiRecord into 0-based HotpotQA sentence IDs:
+    - Walks `rec.text` (list[list[str]]) until it finds the first paragraph with real body text.
+    - Strips a leading duplicate title sentence (`normalize_title(s) == normalize_title(rec.title)`).
+    - Emits lines formatted as `idx | Title | Sentence` and maps `idx -> (rec.title, sent_id)`.
     """
     lines: List[str] = []
     idx_map: List[Tuple[str, int]] = []
 
     for rec in records:
-        if not rec.text or not rec.text[0]:
+        if not rec.text:
             continue
 
-        lead_sents = [s.strip() for s in rec.text[0] if s.strip()]
-        # Drop sentence 0 if the WikiDump prepended the article title
-        if lead_sents and normalize_title(lead_sents[0]) == normalize_title(rec.title):
-            lead_sents = lead_sents[1:]
+        lead_sents: List[str] = []
+        for para in rec.text:
+            if not para:
+                continue
+            cleaned = [s.strip() for s in para if isinstance(s, str) and s.strip()]
+            # Drop sentence 0 if the dump prepended the article title
+            if cleaned and normalize_title(cleaned[0]) == normalize_title(rec.title):
+                cleaned = cleaned[1:]
+            if cleaned:
+                lead_sents = cleaned
+                break
 
         for sent_id, clean_sent in enumerate(lead_sents[:max_sents_per_doc]):
             idx = len(idx_map)
