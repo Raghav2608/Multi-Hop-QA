@@ -46,7 +46,7 @@ dspy.lm15.register_provider(
 lm = RateLimitedMistralLM(
     model="kcl_ai/arc:lite",
     api_base="https://ai.create.kcl.ac.uk/api/v1",
-    min_interval=2,
+    min_interval=1,
     temperature=0.0,
     max_tokens=1024,
 )
