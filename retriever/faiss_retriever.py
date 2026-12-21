@@ -19,10 +19,11 @@ class FaissRetriever(AnsweriniRetriever):
 
     def index(self, documents=None):
         if self.prebuilt:
-            self._searcher = FaissSearcher.from_prebuilt_index(
-                prebuilt_index_name=self.index_name_or_path,
-                query_encoder=self.query_encoder,
-            )
+            # self._searcher = FaissSearcher.from_prebuilt_index(
+            #     prebuilt_index_name=self.index_name_or_path,
+            #     query_encoder=self.query_encoder
+            # )
+            self._searcher = FaissSearcher(self.index_name_or_path,self.query_encoder)
         else:
             pass 
             # If documents are passed, encode and save the HNSW index to self.index_name_or_path first
