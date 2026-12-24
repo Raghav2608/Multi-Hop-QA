@@ -1,0 +1,27 @@
+{
+  "run_name": null,
+  "dataset": "C:\\Users\\ROG\\Multi-Hop-QA\\splits\\train_heldout.json",
+  "split": "train_heldout",
+  "retriever": "bm25",
+  "generator": "llm",
+  "k": 5,
+  "oracle": false,
+  "prompt_version": null,
+  "temperature": null,
+  "limit": 10,
+  "num_examples": 10,
+  "setting": "repo BM25 retriever (pyserini) + HotpotQA wikipedia dump via ContentGetter",
+  "provenance": {
+    "time_utc": "2026-12-13T20:50:33Z",
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "k": 5,
+    "oracle_passages": false,
+    "generator_class": "LLMGenerator",
+    "retriever_class": "ContentGetter",
+    "generator_model_name": "mistral/mistral-small-latest",
+    "generator_temperature": 0.1,
+    "generator_max_tokens": 1024,
+    "git_commit": "47522bfe39af0d3fbbe79046c2ca6f2bb5a654b5"
+  }
+}

@@ -1,6 +1,6 @@
 {
-  "run_name": "smoke_cb",
-  "dataset": "C:\\Users\\Sanjay Agarwal\\Downloads\\Multi-Hop-QA-main-evaluation-baselines\\Multi-Hop-QA-main\\corpus\\train_heldout.json",
+  "run_name": null,
+  "dataset": "C:\\Users\\ROG\\Multi-Hop-QA\\splits\\train_heldout.json",
   "split": "train_heldout",
   "retriever": null,
   "generator": "llm",
@@ -10,11 +10,11 @@
   "temperature": null,
   "limit": 10,
   "num_examples": 10,
-  "setting": "pooled HotpotQA retrieval corpus (distractor config)",
+  "setting": "repo BM25 retriever (pyserini) + HotpotQA wikipedia dump via ContentGetter",
   "provenance": {
-    "time_utc": "2026-12-13T16:42:14Z",
-    "python": "3.11.9",
-    "platform": "Windows-10-10.0.26300-SP0",
+    "time_utc": "2026-12-13T20:47:30Z",
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26300-SP0",
     "k": 0,
     "oracle_passages": false,
     "generator_class": "ClosedBookLLMGenerator",
@@ -22,6 +22,6 @@
     "generator_model_name": "mistral/mistral-small-latest",
     "generator_temperature": 0.1,
     "generator_max_tokens": 1024,
-    "git_commit": null
+    "git_commit": "47522bfe39af0d3fbbe79046c2ca6f2bb5a654b5"
   }
 }

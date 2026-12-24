@@ -1,0 +1,16 @@
+{
+	"folders": [
+		{
+			"name": "graph_dir",
+			"path": "../../Downloads/graph_dir/graph_dir"
+		},
+		{
+			"name": "Multi-Hop-QA",
+			"path": ".."
+		}
+	],
+	"settings": {
+		"python-envs.defaultEnvManager": "ms-python.python:conda",
+		"python-envs.defaultPackageManager": "ms-python.python:conda"
+	}
+}

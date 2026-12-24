@@ -1,0 +1,73 @@
+{
+  "type": {
+    "bridge": {
+      "n": 9,
+      "answer_em": 0.2222222222222222,
+      "answer_f1": 0.2962962962962963,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.2222222222222222,
+      "full_hit@5": 0.2222222222222222,
+      "recall@1": 0.4444444444444444,
+      "recall@2": 0.5555555555555556,
+      "recall@5": 0.5555555555555556
+    },
+    "comparison": {
+      "n": 1,
+      "answer_em": 1.0,
+      "answer_f1": 1.0,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.0,
+      "full_hit@5": 0.0,
+      "recall@1": 0.0,
+      "recall@2": 0.0,
+      "recall@5": 0.0
+    }
+  },
+  "level": {
+    "easy": {
+      "n": 3,
+      "answer_em": 1.0,
+      "answer_f1": 1.0,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.3333333333333333,
+      "full_hit@5": 0.3333333333333333,
+      "recall@1": 0.3333333333333333,
+      "recall@2": 0.5,
+      "recall@5": 0.5
+    },
+    "hard": {
+      "n": 1,
+      "answer_em": 0.0,
+      "answer_f1": 0.0,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.0,
+      "full_hit@5": 0.0,
+      "recall@1": 0.5,
+      "recall@2": 0.5,
+      "recall@5": 0.5
+    },
+    "medium": {
+      "n": 6,
+      "answer_em": 0.0,
+      "answer_f1": 0.1111111111111111,
+      "full_hit@1": 0.0,
+      "full_hit@2": 0.16666666666666666,
+      "full_hit@5": 0.16666666666666666,
+      "recall@1": 0.4166666666666667,
+      "recall@2": 0.5,
+      "recall@5": 0.5
+    }
+  },
+  "conditional_on_retrieval": {
+    "all_gold_retrieved": {
+      "n": 2,
+      "answer_em": 0.5,
+      "answer_f1": 0.8333333333333333
+    },
+    "gold_missing": {
+      "n": 8,
+      "answer_em": 0.25,
+      "answer_f1": 0.25
+    }
+  }
+}
