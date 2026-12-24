@@ -55,7 +55,7 @@ lm = RateLimitedMistralLM(
     api_base="https://ai.create.kcl.ac.uk/api/v1",
     min_interval=1,
     temperature=0.0,
-    max_tokens=2048
+    max_tokens=5000
 )
 dspy.configure(lm=lm)
 
