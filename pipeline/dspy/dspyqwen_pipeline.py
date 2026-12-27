@@ -1,5 +1,5 @@
 from .dspy_pipeline import DSPyPipeline
-
+from generator.generator_factory import generator_factory
 
 class QwenDspyPipeline(DSPyPipeline):
     def __init__(self, 
@@ -14,9 +14,10 @@ class QwenDspyPipeline(DSPyPipeline):
                          index_path, 
                          config, 
                          retrievers,
-                         generators,
                          max_hops, 
                          k_per_hop)
+
+        self.generators["qwen"] = generator_factory("qwen",adapter_dir=config["adapter_dir"])
 
     def strategy(self, query):
         pred = self.agent(question=query)
