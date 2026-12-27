@@ -1,5 +1,7 @@
 from .dspy_pipeline import DSPyPipeline
 from generator.generator_factory import generator_factory
+from pipeline.utils import get_supporting_fact_texts
+
 
 class QwenDspyPipeline(DSPyPipeline):
     def __init__(self, 
@@ -21,4 +23,7 @@ class QwenDspyPipeline(DSPyPipeline):
 
     def strategy(self, query):
         pred = self.agent(question=query)
-        return pred.supporting_facts, self.generators["qwen"].generate(query=query,context=pred.supporting_facts)
+        supporting_facts = get_supporting_fact_texts(pred.supporting_facts,
+                                  [self.wiki_index.get_by_id(page_id) for page_id in  pred.supporting_ids],
+                                  self.wiki_index)
+        return supporting_facts, self.generators["qwen"].generate(query=query,context=supporting_facts)
