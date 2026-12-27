@@ -449,41 +449,22 @@ class ArgRAGPipeline(BasePipeline):
         self,
         root_dir: str,
         index_path: str,
-        graph_dir: str,
-        faiss_index_path: str,
-        device: str = "cpu",
-        retriever_names: List[str] = ["bm25", "link", "faiss"],
+        config : Dict,
+        retrievers: List[str] = ["bm25", "link", "faiss"],
         max_hops: int = 3,
         k_per_hop: int = 4,
         qe_threshold: float = 0.60,
     ):
-        base_rets = [r for r in retriever_names if r != "link"]
         super().__init__(
             root_dir=root_dir,
             index_path=index_path,
-            retrievers=base_rets,
+            retrievers=retrievers,
             generators=[],
+            config=config
         )
-        self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
-
-        ret_dict: Dict[str, BaseRetriever] = {}
-        for r_name in base_rets:
-            ret_dict[RET_MAP[r_name]] = self.retrievers[r_name].retriever
-
-        if "link" in retriever_names:
-            link_ret = HyperlinkRetriever(
-                graph_dir=Path(graph_dir),
-                wiki_index=self.wiki_index,
-            )
-            link_ret.index()
-            ret_dict["fl"] = link_ret
-
-        if "faiss" in retriever_names:
-            faiss_index = FaissRetriever(index_name_or_path=faiss_index_path, device=device)
-            ret_dict["fd"] = faiss_index
 
         self.agent = ArgRAGMultiHopAgent(
-            retrievers=ret_dict,
+            retrievers=self.retrievers,
             wiki_index=self.wiki_index,
             max_hops=max_hops,
             k_per_hop=k_per_hop,

@@ -9,6 +9,8 @@ if not __package__:
 from pipeline.content_getter import ContentGetter
 from abc import ABC, abstractmethod
 from retriever.base_retriever import BaseRetriever, Document,RetrievalResult
+from retriever.retriever_factory import retriever_factory
+from wikidump_loader.index_wikidump import WikiIndex
 from generator.base_generator import BaseGenerator,Response
 from generator.generator_factory import generator_factory
 from typing import List,Dict,Tuple
@@ -19,23 +21,36 @@ class BasePipeline(ABC):
                 index_path:str,
                 retrievers:List[str],
                 generators:List[str],
+                config: Dict
             ):
         super().__init__()
-        self.retrievers : Dict[str,ContentGetter] = {
-            retriever_name:ContentGetter(root_dir=root_dir,
-                          index_path=index_path,
-                          retriever_name=retriever_name,
-                          )
-            for retriever_name in retrievers
-        }
+        
+        print("Initialising Retreivers")
+        self.retrievers : Dict[str,BaseRetriever] = {}
+        if "fs" in retrievers:
+            bm25 = retriever_factory(retriever_name="bm25", prebuilt=True)
+            self.retrievers["fs"] = bm25
+        
+        if "fl" in retrievers:
+            print("Hyperlink Retreivers")
+            link = retriever_factory(retriever_name="link", graph_dir=config["graph_dir"], wiki_index=config["wiki_index"])
+            self.retrievers["fl"] = link
+
+        if "fd" in retrievers:
+            print("Faiss Retriever")
+            faiss = retriever_factory(retriever_name="faiss", prebuilt=True,index_name_or_path=config["faiss_index"])
+            self.retrievers["fd"] = faiss
 
         self.generators : Dict[str,BaseGenerator] = {
             generator_name : generator_factory(generator_name) # generator factory
             for generator_name in generators
         }
+
+        self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
+
     
     @abstractmethod
-    def strategy(self,query:str,k:int) -> Tuple[List[Document],Response]:
+    def strategy(self,query:str) -> Tuple[List[Document],Response]:
         pass
 
 class StandardBM25Pipeline(BasePipeline):
@@ -50,7 +65,7 @@ class StandardBM25Pipeline(BasePipeline):
                          generators)
         
     def strategy(self,query:str,k:int):
-        ret : ContentGetter = self.retrievers["bm25"]
+        ret : BaseRetriever = self.retrievers["bm25"]
         gen : BaseGenerator = self.generators["llm"]
         documents = ret.retrieve_and_get(query=query,k=k)
         return (documents, gen.generate(query=query,context=documents))
