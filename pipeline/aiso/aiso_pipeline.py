@@ -28,33 +28,16 @@ class AISOPipeline(BasePipeline):
         super().__init__(
             root_dir=root_dir,
             index_path=index_path,
-            retrievers=["bm25"],
+            retrievers=["bm25","link","faiss"],
             generators=[],
         )
 
-        print("Initialising wiki index")
-        self.wiki_index = WikiIndex.load(root_dir=root_dir, index_path=index_path)
-
-        print("Initialising graph retreiver")
-        # Build hyperlink retriever using the shared wiki_index
-        from retriever.hyperlink_retriever import HyperlinkRetriever
-        link_ret = HyperlinkRetriever(
-            graph_dir=Path(graph_dir),
-            wiki_index=self.wiki_index,
-        )
-        link_ret.index()
-
-        # Map AISO executable function names (fs, fd, fl) to retrievers
         print("Initialising environment")
         self.env = AISOEnvironment(
-            retrievers={
-                "fs": self.retrievers["bm25"].retriever,
-                # "fd": self.retrievers["faiss"].retriever,
-                "fl": link_ret,
-            },
+            retrievers=self.retrievers,
             wiki_index=self.wiki_index,
         )
-        self.wiki_index.fallback_searcher = self.retrievers["bm25"].retriever._searcher
+        self.wiki_index.fallback_searcher = self.retrievers["bm25"]._searcher
         self.max_steps = max_steps
         self.device = device
 
