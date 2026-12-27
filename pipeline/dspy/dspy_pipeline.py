@@ -347,6 +347,7 @@ class DSPyPipeline(BasePipeline):
         index_path: str,
         config: Dict,
         retrievers: List[str] = ["bm25", "link","faiss"],
+        generators: List[str] = [],
         max_hops: int = 3,
         k_per_hop: int = 4,
     ):
@@ -355,7 +356,7 @@ class DSPyPipeline(BasePipeline):
             root_dir=root_dir,
             index_path=index_path,
             retrievers=retrievers,
-            generators=[],
+            generators=generators,
             config=config
         )
         
@@ -385,4 +386,4 @@ class DSPyPipeline(BasePipeline):
                 "supporting_facts": pred.supporting_facts,
             },
         )
-        return pred.supporting_records, resp
+        return pred.supporting_facts, resp
