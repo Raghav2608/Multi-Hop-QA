@@ -18,7 +18,7 @@ import dspy
 from dspy.lm15 import AccessPolicy, EndpointSupport, OpenAIChatCompat, ProviderDefinition
 from wikidump_loader.index_wikidump import WikiRecord, normalize_title
 
-class RateLimitedMistralLM(dspy.LM):
+class RateLimitedLM(dspy.LM):
     """Enforces a minimum interval between Mistral API calls and retries 429s."""
     def __init__(self, model: str, min_interval: float = 1.1, **kwargs):
         super().__init__(model=model, num_retries=6, **kwargs)
@@ -34,36 +34,45 @@ class RateLimitedMistralLM(dspy.LM):
             self._last_call = time.monotonic()
         return super().__call__(*args, **kwargs)
 
-# 2. Register KCL ARC-AI with DSPy's lm15 provider registry
-dspy.lm15.register_provider(
-    ProviderDefinition.chat(
-        AccessPolicy(
-            provider="kcl_ai",
-            supports=EndpointSupport(complete=True, stream=True, models=True),
-            auth_modes=("bearer",),
-            env_keys=("KCL_API_KEY",),
-            base_url="https://ai.create.kcl.ac.uk/api/v1",
+
+def congfigure_lm(provider_name:str):
+    # 2. Register KCL ARC-AI with DSPy's lm15 provider registry
+    dspy.lm15.register_provider(
+        ProviderDefinition.chat(
+            AccessPolicy(
+                provider="kcl_ai",
+                supports=EndpointSupport(complete=True, stream=True, models=True),
+                auth_modes=("bearer",),
+                env_keys=("KCL_API_KEY",),
+                base_url="https://ai.create.kcl.ac.uk/api/v1",
+            ),
+            compat=OpenAIChatCompat(max_tokens_field="max_tokens"),
+            aliases=(),
         ),
-        compat=OpenAIChatCompat(max_tokens_field="max_tokens"),
-        aliases=(),
-    ),
-    replace=True,
-)
+        replace=True)
 
-lm = RateLimitedMistralLM(
-    model="kcl_ai/arc:lite",
-    api_base="https://ai.create.kcl.ac.uk/api/v1",
-    min_interval=1,
-    temperature=0.0,
-    max_tokens=5000
-)
-dspy.configure(lm=lm)
+    if provider_name == "kcl":
+        lm = RateLimitedLM(
+        model="kcl_ai/arc:lite",
+        api_base="https://ai.create.kcl.ac.uk/api/v1",
+        min_interval=1,
+        temperature=0.0,
+        max_tokens=5000
+        )
+    else:
+        # Fallback to Mistral API (reads MISTRAL_API_KEY from environment)
+        lm = RateLimitedLM(
+            model="mistral/mistral-small-latest",
+            min_interval=1.1,
+            temperature=0.0,
+            max_tokens=5000,
+        )
 
-RET_MAP = {
-    "bm25": "fs",
-    "faiss": "fd",
-    "link": "fl",
-}
+    dspy.configure(lm=lm)
+
+
+
+
 
 
 # ==============================================================================
@@ -359,7 +368,7 @@ class DSPyPipeline(BasePipeline):
             generators=generators,
             config=config
         )
-        
+        congfigure_lm(provider_name=config["provider"])
         self.agent = DSPyMultiHopAgent(
             retrievers=self.retrievers,
             wiki_index=self.wiki_index,

@@ -9,13 +9,14 @@ class QwenDspyPipeline(DSPyPipeline):
                  index_path, 
                  config, 
                  retrievers = ["bm25", "link", "faiss"],
-                 generators=["qwen"],
+                 generators=[],
                  max_hops = 3, 
                  k_per_hop = 4):
         super().__init__(root_dir, 
                          index_path, 
                          config, 
                          retrievers,
+                         generators,
                          max_hops, 
                          k_per_hop)
 
