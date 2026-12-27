@@ -24,6 +24,6 @@ class QwenDspyPipeline(DSPyPipeline):
     def strategy(self, query):
         pred = self.agent(question=query)
         supporting_facts = get_supporting_fact_texts(pred.supporting_facts,
-                                  [self.wiki_index.get_by_id(page_id) for page_id in  pred.supporting_ids],
+                                  [self.wiki_index.get_by_id(int(page_id)) for page_id in  pred.supporting_ids],
                                   self.wiki_index)
         return supporting_facts, self.generators["qwen"].generate(query=query,context=supporting_facts)
