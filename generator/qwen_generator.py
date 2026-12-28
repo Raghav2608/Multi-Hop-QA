@@ -79,8 +79,8 @@ class QwenGenerator(BaseGenerator):
         self.max_new_tokens = max_new_tokens
         self.to_paragraph = to_paragraph
 
-    def generate(self, query: str, supporting_facts: Sequence[SupportingFact]) -> Response:
-        return self.batch_generate([query], [supporting_facts])[0]
+    def generate(self, query: str, context: Sequence[SupportingFact]) -> Response:
+        return self.batch_generate([query], [context])[0]
 
     def batch_generate(
         self,

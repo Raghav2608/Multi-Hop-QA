@@ -12,7 +12,6 @@ from generator.base_generator import Response
 from pipeline.dspy.dspy_pipeline import (
     HopController,
     InitialQuery,
-    RET_MAP,
     RateLimitedMistralLM,
     SynthesizeAnswerAndSP,
     _build_numbered_sentences,
