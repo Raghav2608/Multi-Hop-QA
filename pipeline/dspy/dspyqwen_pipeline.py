@@ -12,13 +12,13 @@ class QwenDspyPipeline(DSPyPipeline):
                  generators=[],
                  max_hops = 3, 
                  k_per_hop = 4):
-        super().__init__(root_dir, 
-                         index_path, 
-                         config, 
-                         retrievers,
-                         generators,
-                         max_hops, 
-                         k_per_hop)
+        super().__init__(root_dir=root_dir, 
+                         index_path=index_path, 
+                         config=config, 
+                         retrievers=retrievers,
+                         generators=generators,
+                         max_hops=max_hops, 
+                         k_per_hop=k_per_hop)
 
         self.generators["qwen"] = generator_factory("qwen",adapter_dir=config["adapter_dir"])
 
