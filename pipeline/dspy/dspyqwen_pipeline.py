@@ -8,7 +8,7 @@ class QwenDspyPipeline(DSPyPipeline):
                  root_dir, 
                  index_path, 
                  config, 
-                 retrievers = ["bm25", "link", "faiss"],
+                 retrievers = ["fs", "fl", "fd"],
                  generators=[],
                  max_hops = 3, 
                  k_per_hop = 4):

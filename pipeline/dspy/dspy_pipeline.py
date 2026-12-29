@@ -355,7 +355,7 @@ class DSPyPipeline(BasePipeline):
         root_dir: str,
         index_path: str,
         config: Dict,
-        retrievers: List[str] = ["bm25", "link","faiss"],
+        retrievers: List[str] = ["fs", "fl","fd"],
         generators: List[str] = [],
         max_hops: int = 3,
         k_per_hop: int = 4,

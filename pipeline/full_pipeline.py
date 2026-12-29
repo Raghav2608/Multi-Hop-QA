@@ -28,11 +28,12 @@ class BasePipeline(ABC):
         print("Initialising Retreivers")
         self.retrievers : Dict[str,BaseRetriever] = {}
         if "fs" in retrievers:
+            print("BM25 Retreiver")
             bm25 = retriever_factory(retriever_name="bm25", prebuilt=True)
             self.retrievers["fs"] = bm25
         
         if "fl" in retrievers:
-            print("Hyperlink Retreivers")
+            print("Hyperlink Retreiver")
             link = retriever_factory(retriever_name="link", graph_dir=config["graph_dir"], wiki_index=config["wiki_index"])
             self.retrievers["fl"] = link
 
