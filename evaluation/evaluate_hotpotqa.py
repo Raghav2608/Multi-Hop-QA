@@ -49,7 +49,7 @@ def parse_args():
     parser.add_argument("--index-path", default=None, help="Wiki JSON index; defaults to WIKIDUMP_JSON_INDEX_PATH")
     parser.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
     parser.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
-    parser.add_argument("--pipeline", choices=["standard", "aiso", "dspy", "dspy-qwen", "dspy-evidence-qwen"], default="standard")
+    parser.add_argument("--pipeline", choices=["standard", "aiso", "dspy", "dspy-qwen"], default="standard")
     parser.add_argument("--graph-dir", default=None)
     parser.add_argument("--aiso-checkpoint", default=None)
     parser.add_argument("--aiso-model", default="google/electra-base-discriminator")
@@ -63,8 +63,6 @@ def parse_args():
     parser.add_argument("--deberta-adapter", default="av1s/deberta-v3-base-squad2-lora-hotpotqa",
                         help="fine-tuned DeBERTa reader for --generator deberta (local folder or Hugging Face repo id); "
                              "'none' uses the off-the-shelf deepset/deberta-v3-base-squad2")
-    parser.add_argument("--dspy-preds", default=None,
-                        help="DSPy preds.json (answer, sp, sp_ids) whose supporting facts --pipeline dspy-evidence-qwen reads")
     parser.add_argument("--adapter-dir", default=None,
                         help="Qwen reader LoRA for --pipeline dspy-qwen: a local folder or a Hugging Face repo id")
     return parser.parse_args()
@@ -103,16 +101,11 @@ def main():
         index_path = args.index_path or os.getenv("WIKIDUMP_JSON_INDEX_PATH")
         if not all((root_dir, index_path)):
             raise ValueError("Set the Wikipedia paths (PP_WIKIDUMP_PATH / WIKIDUMP_JSON_INDEX_PATH or --root-dir / --index-path)")
-        if args.pipeline == "dspy-evidence-qwen":
-            # no search, so no hyperlink graph: reads saved DSPy supporting facts instead
-            if not (args.dspy_preds and Path(args.dspy_preds).is_file()):
-                raise ValueError("dspy-evidence-qwen requires --dspy-preds pointing at a DSPy preds.json")
-        else:
-            if not args.graph_dir:
-                raise ValueError("Set --graph-dir or WIKI_GRAPH_DIR")
-            if not all((Path(args.graph_dir) / f).is_file() for f in ("wiki_graph.npz", "node_ids.npy")):
-                raise ValueError("Build the hyperlink graph first using evaluation/build_eval_graph.py")
-        if args.pipeline in ("dspy-qwen", "dspy-evidence-qwen") and not args.adapter_dir:
+        if not args.graph_dir:
+            raise ValueError("Set --graph-dir or WIKI_GRAPH_DIR")
+        if not all((Path(args.graph_dir) / f).is_file() for f in ("wiki_graph.npz", "node_ids.npy")):
+            raise ValueError("Build the hyperlink graph first using evaluation/build_eval_graph.py")
+        if args.pipeline == "dspy-qwen" and not args.adapter_dir:
             raise ValueError(f"{args.pipeline} requires --adapter-dir (local folder or Hugging Face repo id)")
         if args.pipeline == "aiso" and not (args.aiso_checkpoint and Path(args.aiso_checkpoint).is_file()):
             raise ValueError("AISO requires a trained --aiso-checkpoint file")
@@ -180,7 +173,7 @@ def main():
     }
     if args.pipeline != "standard":
         config.update(pipeline=type(pipeline.pipeline).__name__, setting=type(pipeline.pipeline).__name__ + ".strategy",
-                      adaptive={key: getattr(args, key) for key in ("pipeline", "graph_dir", "aiso_checkpoint", "aiso_model", "device", "max_steps", "max_hops", "k_per_hop", "dspy_model", "faiss_index", "adapter_dir", "dspy_preds")})
+                      adaptive={key: getattr(args, key) for key in ("pipeline", "graph_dir", "aiso_checkpoint", "aiso_model", "device", "max_steps", "max_hops", "k_per_hop", "dspy_model", "faiss_index", "adapter_dir")})
     if args.split == "dev":
         log_dev_run(out_dir, config)
         print(f"[dev ledger] this is Dev run #{dev_run_count()} - report prior Dev use in the paper")

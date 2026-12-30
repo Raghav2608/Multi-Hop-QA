@@ -1,0 +1,48 @@
+{
+  "run_name": "dspy_evidence_qwen",
+  "dataset": "/kaggle/input/datasets/raghavbaheti/hotpot-dev-set/hotpot_dev_fullwiki_v1.json",
+  "split": "dev",
+  "retriever": "bm25",
+  "generator": "llm",
+  "deberta_adapter": null,
+  "k": 10,
+  "oracle": false,
+  "prompt_version": null,
+  "temperature": null,
+  "limit": null,
+  "num_examples": 7405,
+  "retrieval_paths": {
+    "PP_WIKIDUMP_PATH": null,
+    "WIKIDUMP_JSON_INDEX_PATH": null,
+    "BM25_INDEX_PATH": null
+  },
+  "root_dir_arg": "/kaggle/input/datasets/raghavbaheti/hopot-qa/hotpotQA/hotpotQA/hotpotqa_fullwiki_dump/enwiki-20171001-pages-meta-current-withlinks-processed",
+  "index_path_arg": "/kaggle/input/datasets/raghavbaheti/hopot-qa/hotpotQA/hotpotQA/wikidump_index.json",
+  "pipeline": "DSPyEvidenceQwen",
+  "setting": "DSPyEvidenceQwen.strategy",
+  "adaptive": {
+    "pipeline": "dspy-evidence-qwen",
+    "graph_dir": null,
+    "aiso_checkpoint": null,
+    "aiso_model": "google/electra-base-discriminator",
+    "device": "cpu",
+    "max_steps": 100,
+    "max_hops": 3,
+    "k_per_hop": 4,
+    "dspy_model": "mistral/mistral-small-latest",
+    "faiss_index": null,
+    "adapter_dir": "av1s/qwen3-8b-hotpotqa-reader",
+    "dspy_preds": "/kaggle/working/Multi-Hop-QA/runs/dspy/preds.json"
+  },
+  "provenance": {
+    "time_utc": "2026-12-30T18:56:37Z",
+    "python": "3.13.16",
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "k": 10,
+    "oracle_passages": false,
+    "pipeline_class": "StrategyAdapter",
+    "generator_class": null,
+    "retriever_class": null,
+    "git_commit": "3d02660d70a3b00d2efe034e5644532b118aaa34"
+  }
+}

@@ -404,21 +404,35 @@ python -m evaluation.evaluate_hotpotqa --dev hotpot_dev_distractor_v1.json --spl
 `--dspy-model kcl_ai/arc:lite` switches the controller to KCL ARC-AI. The DSPy predictions
 reported in the paper are in `runs/dspy/` (`preds.json`, `errors.json`). -->
 
-### Running the DSPy-Qwen agent evaluation
+### Running the DSPy-Qwen agent evaluation (Final pipeline)
 
 This runs the DSPy search, then answers with the fine-tuned Qwen3-8B reader
-([av1s/qwen3-8b-hotpotqa-reader](https://huggingface.co/av1s/qwen3-8b-hotpotqa-reader)) on the
-selected supporting sentences. Qwen needs Linux and a CUDA GPU (Unsloth, 4-bit), so it runs on
-Kaggle with [notebooks/dspy_qwen_eval_kaggle.ipynb](notebooks/dspy_qwen_eval_kaggle.ipynb). The
-notebook clones this repo, installs the GPU packages, reads the prebuilt index, graph and FAISS
-index from the attached Kaggle datasets and runs:
+([av1s/qwen3-8b-hotpotqa-reader](https://huggingface.co/av1s/qwen3-8b-hotpotqa-reader)) over the
+selected supporting sentences. Qwen needs Linux and a CUDA GPU (Unsloth, 4-bit), so this pipeline
+runs on Kaggle with [notebooks/dspy_qwen_eval_kaggle.ipynb](notebooks/dspy_qwen_eval_kaggle.ipynb).
+The notebook clones this repo, installs the GPU packages, reads the prebuilt index, hyperlink graph
+and FAISS index from the attached Kaggle datasets, and runs:
 
 ```bash
 python -m evaluation.evaluate_hotpotqa --dev <dev.json> --split dev --final \
     --pipeline dspy-qwen --adapter-dir av1s/qwen3-8b-hotpotqa-reader --faiss-index <faiss_index>
 ```
 
-Add `MISTRAL_API_KEY` under **Add-ons → Secrets** rather than writing it in a cell. This reruns the
+- **Ready-made notebook:** [dspy-qwen-eval-kaggle](https://www.kaggle.com/code/av1sf8/dspy-qwen-eval-kaggle)
+  has all the datasets already attached.
+- **Datasets:** if any are missing from the notebook, attach them under **Add Input**:
+  - [raghavbaheti/hopot-qa](https://www.kaggle.com/datasets/raghavbaheti/hopot-qa): Wikipedia dump, `wikidump_index.json` and hyperlink graph
+  - [raghavbaheti/hotpot-faiss](https://www.kaggle.com/datasets/raghavbaheti/hotpot-faiss): FAISS index
+  - [raghavbaheti/hotpot-dev-set](https://www.kaggle.com/datasets/raghavbaheti/hotpot-dev-set): HotpotQA dev set
+- **API key:** add `MISTRAL_API_KEY` under **Add-ons → Secrets** rather than writing it in a cell.
+- **Results:** the official run's outputs are in [runs/dspy_qwen/](runs/dspy_qwen/).
+  `predictions.json` is in the official HotpotQA format, and `metrics.json`, `breakdown.json`,
+  `records.jsonl` and `config.json` sit alongside it.
+
+> **Note:** running this locally is unlikely to work. Unsloth needs Linux and a CUDA GPU, and
+> Qwen3-8B needs more GPU memory than most local machines have.
+
+<!-- This reruns the
 DSPy search for every question.
 
 The **fixed-evidence comparisons in the report** (DSPy → Qwen on selected sentences or retrieved
@@ -428,14 +442,14 @@ and come from [notebooks/dspy_qwen_fixed_evidence_kaggle.ipynb](notebooks/dspy_q
 looks up each predicted supporting sentence, asks Qwen over those sentences, and scores every
 condition with the official script. The reported run used the 7,026-question `preds.json` from
 commit `acdf407` (`git show acdf407:runs/dspy/preds.json > preds.json`). Its outputs are in
-`runs/dspy_qwen/predictions_sp/`.
+`runs/dspy_qwen/predictions_sp/`. -->
 
 ### Comparing runs and case studies
 
-These work on any evaluator output folder:
+<!-- These work on any evaluator output folder:
 
 ```bash
 python -m evaluation.compare_runs pair runs/fullwiki/dev/bm25_k5 runs/fullwiki/dev/oracle   # paired bootstrap and McNemar test
 python -m evaluation.cases runs/fullwiki/dev/bm25_k5 --out cases.md                           # error categories and example questions
 python -m evaluation.plot_results --runs <run dirs> --out runs/figures                         # figures and a summary table
-```
+``` -->
