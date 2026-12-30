@@ -1,8 +1,26 @@
 # Multi-Hop-QA
 
 Repository for the Multi-Hop QA coursework: open-domain question answering on
-[HotpotQA](https://hotpotqa.github.io/) (fullwiki setting), using a retriever over
-Wikipedia and an LLM or extractive reader to produce answers.
+[HotpotQA](https://hotpotqa.github.io/), using a retriever over Wikipedia and an LLM or
+extractive reader to produce answers.
+
+### Corpus setting
+
+Retrieval runs over the **full-Wikipedia (fullwiki) setting**: the complete 2017 Wikipedia dump
+released with HotpotQA (`enwiki-20171001-pages-meta-current-withlinks-processed`, 5,486,212
+articles in `wikidump_index.json`), with BM25 served from Pyserini's prebuilt
+`beir-v1.0.0-hotpotqa.multifield` index over the same dump.
+
+This is **not** the pooled HotpotQA retrieval corpus suggested in the coursework brief (the
+deduplicated paragraphs from the distractor `context` fields of train and Dev). The pooled
+paragraphs come from this same dump, so the full-Wikipedia corpus contains all of them, including
+every gold paragraph, plus several million extra articles. Retrieval is therefore harder than in
+the pooled setting. The corpus was fixed before any experiment and built without questions,
+answers, supporting-fact annotations or relevance labels.
+
+The reader-only baselines in `runs/` (from the Kaggle notebooks) are a separate setting: the
+reader is given the 10 distractor paragraphs of each question, so they measure reading with good
+context, not retrieval.
 
 ## Setup
 
@@ -218,18 +236,20 @@ Useful options: `--limit N` for a quick smoke test on N questions, `--out <dir>`
 directory (default `runs/<retriever>_<generator>_k<k>`). Run `python evaluate_hotpotqa.py --help`
 for the full list.
 
-## Baseline metrics (one command)
+## Baseline metrics
 
 ```bash
-python baselines.py rescore                                   # re-score the notebook runs in runs/ (no GPU/API needed)
-python baselines.py all --train hotpot_train_v1.1.json --dev hotpot_dev_distractor_v1.json
+python -m evaluation.baselines rescore                                  # re-score the notebook runs in runs/ (no GPU/API needed)
+python -m evaluation.baselines split --train hotpot_train_v1.1.json     # cut train_fit.json / train_heldout.json into splits/
+python -m evaluation.baselines commands --dev hotpot_dev_distractor_v1.json
 ```
 
 `rescore` re-scores every `runs/*/predictions/*_responses.csv` with the official HotpotQA functions and writes
 `runs/baselines/reader_baselines.{md,json}` (EM/F1 with 95% bootstrap CIs, yes/no vs span, paired significance).
-`retrieval` builds the pooled corpus and measures BM25 recall@k / full-hit@k on a held-out slice of train
-(Dev only with `--final`). It also prints the exact commands for the LLM baselines (closed-book, pooled BM25 + LLM, oracle).
-The full evaluation design is in [EVALUATION.md](EVALUATION.md).
+These are reader-only runs on the 10 distractor paragraphs (see [Corpus setting](#corpus-setting)).
+`split` makes the held-out slice of train used for development decisions, and `commands` prints the
+evaluation commands for the LLM baselines over the full-Wikipedia corpus (closed-book, BM25 + LLM, oracle).
+The Dev file is only read for its questions and answers; retrieval always searches the full-Wikipedia corpus.
 
 ## Repository layout
 
