@@ -60,6 +60,9 @@ def parse_args():
     parser.add_argument("--dspy-model", default="mistral/mistral-small-latest")
     parser.add_argument("--faiss-index", default=None,
                         help="prebuilt FAISS index for the dspy pipelines' dense retriever (fd); left out if not given")
+    parser.add_argument("--deberta-adapter", default="av1s/deberta-v3-base-squad2-lora-hotpotqa",
+                        help="fine-tuned DeBERTa reader for --generator deberta (local folder or Hugging Face repo id); "
+                             "'none' uses the off-the-shelf deepset/deberta-v3-base-squad2")
     parser.add_argument("--adapter-dir", default=None,
                         help="Qwen reader LoRA for --pipeline dspy-qwen: a local folder or a Hugging Face repo id")
     return parser.parse_args()
@@ -124,7 +127,10 @@ def main():
                                             args.temperature, args.min_interval, args.retries)
         else:
             from generator.generator_factory import generator_factory
-            generator = generator_factory(args.generator)
+            kwargs = {}
+            if args.generator == "deberta":
+                kwargs["adapter"] = None if args.deberta_adapter.lower() == "none" else args.deberta_adapter
+            generator = generator_factory(args.generator, **kwargs)
         if args.generator == "llm" and args.temperature is not None:
             generator.temperature = args.temperature
 
@@ -153,7 +159,8 @@ def main():
     config = {
         "run_name": args.run_name, "dataset": str(dev_path.resolve()), "split": args.split,
         "retriever": None if (args.k == 0 or args.oracle) else args.retriever,
-        "generator": args.generator, "k": args.k, "oracle": args.oracle,
+        "generator": args.generator,
+        "deberta_adapter": args.deberta_adapter if args.generator == "deberta" else None, "k": args.k, "oracle": args.oracle,
         "prompt_version": args.prompt_version, "temperature": args.temperature,
         "limit": args.limit, "num_examples": len(examples),
         "retrieval_paths": {key: os.getenv(key) for key in ("PP_WIKIDUMP_PATH", "WIKIDUMP_JSON_INDEX_PATH", "BM25_INDEX_PATH")},

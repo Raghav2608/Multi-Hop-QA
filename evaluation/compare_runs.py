@@ -17,7 +17,13 @@ METRICS = ("answer_em", "answer_f1", "full_hit@5", "full_hit@10")
 
 def load_records(run_dir: str | Path) -> dict[str, dict[str, Any]]:
     path = Path(run_dir) / "records.jsonl"
-    with path.open(encoding="utf-8") as f:
+    if not path.is_file() and path.with_suffix(".jsonl.gz").is_file():
+        # large runs are committed gzipped (e.g. runs/fullwiki/dev/bm25_k5)
+        import gzip
+        opener = gzip.open(path.with_suffix(".jsonl.gz"), "rt", encoding="utf-8")
+    else:
+        opener = path.open(encoding="utf-8")
+    with opener as f:
         return {r["id"]: r for r in (json.loads(line) for line in f if line.strip())}
 
 

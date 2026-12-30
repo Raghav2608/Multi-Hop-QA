@@ -13,6 +13,8 @@ numpy
 transformers
 accelerate
 huggingface_hub
+# LoRA adapters for the fine-tuned DeBERTa reader
+peft
 # for a CUDA build, install torch from https://pytorch.org first; pip then keeps it
 torch
 # loading hotpotqa from hugging face (prepare_data.py)
@@ -26,5 +28,5 @@ ipykernel
 
 # GPU only (Kaggle / Colab, Linux + CUDA), needed for the Qwen reader (--pipeline dspy-qwen)
 # and notebooks/SFT_Deberta_Qwen.ipynb, so not installed by default:
-#   pip install unsloth peft scikit-learn sentencepiece protobuf
+#   pip install unsloth scikit-learn sentencepiece protobuf
 # notebooks/mistral_extractor_eval.ipynb also uses: pip install "mistralai>=2"

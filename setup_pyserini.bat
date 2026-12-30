@@ -36,6 +36,8 @@ setx JAVA_HOME "!JDK_DIR!" >nul
 set "JAVA_HOME=!JDK_DIR!"
 
 rem ---- 4. Set PYSERINI_CACHE (persistent for new terminals) ----
+rem CACHE_DIR was never defined, so PYSERINI_CACHE was set to an empty value; default it here
+if not defined CACHE_DIR set "CACHE_DIR=%USERPROFILE%\.cache\pyserini"
 if not exist "%CACHE_DIR%" mkdir "%CACHE_DIR%"
 setx PYSERINI_CACHE "%CACHE_DIR%" >nul
 set "PYSERINI_CACHE=%CACHE_DIR%"

@@ -275,3 +275,6 @@ __pycache__/
 *.sqlite3-shm
 dev_runs.jsonl
 runs/fullwiki/dev/bm25_k5_backup//runs/fullwiki/dev/bm25_k5/records.jsonl
+
+# per-model metric jsons for the dspy-qwen swaps; the same numbers are in summary_official_metrics.csv
+/runs/dspy_qwen/predictions_sp/metrics_json/
