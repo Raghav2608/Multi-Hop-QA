@@ -8,38 +8,35 @@ from typing import Any, Dict, List
 
 import torch
 from dotenv import load_dotenv
+
+load_dotenv()
+
 from pipeline.aiso.aiso_agent import AISOAgent
 from pipeline.aiso.aiso_env import AISOEnvironment
 from pipeline.aiso.aiso_oracle import ModelBasedOracle
 from pipeline.aiso.aiso_train import AISOBeliefDataset, train_aiso
 from retriever.retriever_factory import retriever_factory
-from wikidump_loader.index_wikidump import WikiIndex
+from wikidump_loader.index_wikidump import WikiIndex, normalize_title
 
-
-ROOT_DIR = Path("")
+ROOT_DIR = Path("/kaggle/input/datasets/raghavbaheti/hopot-qa/hotpotQA/hotpotQA")
+SAVE_DIR = Path("/kaggle/working/")
 # ==============================================================================
 # ADJUST YOUR PARAMETERS HERE
 # ==============================================================================
 CONFIG: Dict[str, Any] = {
-    # Choose ANY subset of ["fs", "fd", "fl"]:
-    # - ["fs", "fd", "fl"] -> Full AISO (BM25 + Dense + Hyperlink)
-    # - ["fs", "fl"]       -> Low-RAM AISO (BM25 + Hyperlink, no FAISS needed!)
-    # - ["fs", "fd"]       -> BM25 + Dense only
-    # - ["fs"]             -> BM25 only
     "active_retrievers": ["fs", "fl"],
-    
     # --- Dataset & Corpus Paths ---
-    "train_data_path": r"C:\Users\ROG\Multi-Hop-QA\hotpot_train_v1.json",
+    "train_data_path": ROOT_DIR / "hotpot_train_v1.json",
     "wikidump_dir": os.getenv(
         "PP_WIKIDUMP_PATH",
-        r"D:\Datasets\hotpotQA\enwiki-20171001-pages-meta-current-withlinks-processed",
+        ROOT_DIR / "hotpotqa_fullwiki_dump/enwiki-20171001-pages-meta-current-withlinks-processed",
     ),
     "wikidump_index_path": os.getenv(
         "WIKIDUMP_JSON_INDEX_PATH",
-        r"D:\Datasets\hotpotQA\wikidump_index.json",
+        ROOT_DIR / "wikidump_index.json",
     ),
     "graph_dir": str(ROOT_DIR / "graph_dir"),
-    "checkpoint_save_dir": str(ROOT_DIR / "checkpoints" / "aiso"),
+    "checkpoint_save_dir": str(SAVE_DIR / "checkpoints" / "aiso"),
 
     # --- Task & Retriever Settings ---
     "dataset_format": "hotpotqa",  # "hotpotqa" or "squad"
@@ -54,14 +51,12 @@ CONFIG: Dict[str, Any] = {
     "max_seq_len": 512,            # Max token length (paper uses 512)
 
     # --- Training Hyperparameters (Paper Defaults) ---
-    "total_epochs": 30,            # Total training epochs (paper uses 30)
-    "shared_epochs": 24,           # Epochs where belief & policy encoders share weights (paper uses 24)
+    "total_epochs": 6,            # Total training epochs (paper uses 30)
+    "shared_epochs": 6,           # Epochs where belief & policy encoders share weights (paper uses 24)
     "batch_size": 32,              # Batch size (paper uses 32)
     "learning_rate": 2e-5,         # Adam learning rate (paper uses 2e-5)
     "seed": 42,
 }
-
-
 def set_seed(seed: int) -> None:
     import random
     import numpy as np
@@ -72,70 +67,63 @@ def set_seed(seed: int) -> None:
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
+def setup_multi_gpu(agent: AISOAgent):
+    if torch.cuda.device_count() >= 2:
+        agent.belief_encoder.to("cuda:0")
+        agent.belief_scorer.to("cuda:0")
+
+        agent.policy_encoder.to("cuda:1")
+        agent.qa_outputs.to("cuda:1")
+        agent.link_scorer.to("cuda:1")
+        agent.sparse_query_outputs.to("cuda:1")
+        agent.func_embeddings.to("cuda:1")
+        agent.policy_mlp.to("cuda:1")
+    else:
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        agent.to(device)
 
 def load_training_examples(
     data_path: str,
     wiki_index: WikiIndex,
-    dataset_format: str = "hotpotqa",
-    max_samples: int | None = None,
+    max_examples: int | None = None,
 ) -> List[Dict[str, Any]]:
-    """
-    Parses HotpotQA or SQuAD JSON into the standard format:
-    [{"question": str, "gold_ids": List[str], "answer": str}, ...]
-    """
     with open(data_path, "r", encoding="utf-8") as f:
         raw_data = json.load(f)
 
-    examples: List[Dict[str, Any]] = []
+    valid_examples: List[Dict[str, Any]] = []
 
-    if dataset_format.lower() == "hotpotqa":
-        for item in raw_data:
-            # Extract unique gold supporting page titles and map them to WikiIndex doc IDs
-            gold_titles = {fact[0] for fact in item.get("supporting_facts", [])}
-            gold_ids = [
-                str(wiki_index.titles[title])
-                for title in gold_titles
-                if title in wiki_index.titles
-            ]
-            if not gold_ids:
-                continue
+    for item in raw_data:
+        # Extract unique supporting fact titles
+        supp_titles = {title for title, _ in item.get("supporting_facts", [])}
+        if not supp_titles:
+            continue
 
-            examples.append(
-                {
-                    "question": item["question"],
-                    "gold_ids": gold_ids,
-                    "answer": item["answer"],
-                }
-            )
-            if max_samples is not None and len(examples) >= max_samples:
+        gold_ids: List[str] = []
+        missing = False
+        for title in supp_titles:
+            page_id = wiki_index.titles.get(normalize_title(title))
+            if page_id is None:
+                missing = True
                 break
+            gold_ids.append(str(page_id))
 
-    elif dataset_format.lower() == "squad":
-        for article in raw_data.get("data", []):
-            title = article.get("title", "")
-            doc_id = str(wiki_index.titles[title]) if title in wiki_index.titles else None
-            if doc_id is None:
-                continue
+        if missing or not gold_ids:
+            continue
 
-            for para in article.get("paragraphs", []):
-                for qa in para.get("qas", []):
-                    if qa.get("is_impossible", False) or not qa.get("answers"):
-                        continue
-                    examples.append(
-                        {
-                            "question": qa["question"],
-                            "gold_ids": [doc_id],
-                            "answer": qa["answers"][0]["text"],
-                        }
-                    )
-                    if max_samples is not None and len(examples) >= max_samples:
-                        return examples
-    else:
-        raise ValueError(f"Unsupported dataset_format: {dataset_format}")
+        valid_examples.append(
+            {
+                "id": item.get("_id", ""),
+                "question": item["question"],
+                "answer": item["answer"],
+                "gold_ids": gold_ids,
+            }
+        )
 
-    return examples
+        if max_examples is not None and len(valid_examples) >= max_examples:
+            break
 
-
+    return valid_examples
+    
 def main() -> None:
     set_seed(CONFIG["seed"])
     save_dir = Path(CONFIG["checkpoint_save_dir"])
@@ -182,8 +170,7 @@ def main() -> None:
     examples = load_training_examples(
         data_path=CONFIG["train_data_path"],
         wiki_index=wiki_index,
-        dataset_format=CONFIG["dataset_format"],
-        max_samples=CONFIG["max_train_samples"],
+        max_examples=CONFIG["max_train_samples"],
     )
     print(f"    Loaded {len(examples)} valid training examples.")
 
@@ -202,6 +189,8 @@ def main() -> None:
     max_len=CONFIG["max_seq_len"],
     is_multihop=CONFIG["is_multihop"],
     )
+
+    setup_multi_gpu(agent)
 
     train_aiso(
         agent=agent,

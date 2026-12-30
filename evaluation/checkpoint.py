@@ -51,7 +51,7 @@ class Checkpoint:
         self.db.close()
 
     def get(self, question_id):
-        from base_evaluator import EvalRecord
+        from evaluation.base_evaluator import EvalRecord
         from retriever.base_retriever import Document, RetrievalResult
         row = self.db.execute('SELECT payload FROM records WHERE id=?', (question_id,)).fetchone()
         if row is None:

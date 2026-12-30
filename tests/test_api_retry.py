@@ -7,7 +7,7 @@ from pathlib import Path
 from contextlib import closing
 from unittest.mock import Mock, patch
 
-from base_evaluator import Example, HotpotQAEvaluator
+from evaluation.base_evaluator import Example, HotpotQAEvaluator
 from evaluation import api_retry
 from generator.base_generator import Response
 

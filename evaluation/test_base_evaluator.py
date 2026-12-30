@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from base_evaluator import (HotpotQAEvaluator, answer_exact_match, answer_f1,
+from evaluation.base_evaluator import (HotpotQAEvaluator, answer_exact_match, answer_f1,
                             normalize_answer, supporting_fact_scores)
 from generator.base_generator import Response
 import datetime
@@ -30,7 +30,7 @@ class EvaluatorTests(unittest.TestCase):
     def test_pipeline_strategy_preserves_evidence(self):
         from evaluation.pipeline_setup import _ReplayableContentGetter
         from retriever.base_retriever import Document, RetrievalResult
-        from base_evaluator import Example
+        from evaluation.base_evaluator import Example
         class LazyGetter:
             def retrieve_and_get(self, query, k):
                 yield RetrievalResult(Document("1", "text", {"title": "Gold"}), 2.0)
@@ -54,7 +54,7 @@ class EvaluatorTests(unittest.TestCase):
         self.assertEqual(record.scores["full_hit@5"], 1.0)
 
     def test_checkpoint_interrupt_resume(self):
-        from base_evaluator import Example
+        from evaluation.base_evaluator import Example
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             ev = HotpotQAEvaluator(DummyRetriever(), DummyGenerator(), out_dir=tmp)
@@ -74,7 +74,7 @@ class EvaluatorTests(unittest.TestCase):
                 self.assertEqual(call.call_count, 0)
 
     def test_checkpoint_retry_errors(self):
-        from base_evaluator import Example
+        from evaluation.base_evaluator import Example
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
             ev = HotpotQAEvaluator(DummyRetriever(), DummyGenerator(), out_dir=tmp)

@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from base_evaluator import HotpotQAEvaluator
+from evaluation.base_evaluator import HotpotQAEvaluator
 from evaluation import hotpot_official as official
 from evaluation.cases import tag, taxonomy
 from evaluation.compare_runs import compare_pair, summarise_repeats
@@ -92,11 +92,11 @@ class OfficialEquivalence(unittest.TestCase):
             self.assertAlmostEqual(off2[theirs], off[theirs], places=9, msg=f"saved predictions {theirs}")
 
     def test_yes_no_rule_and_joint_regression(self):
-        from base_evaluator import answer_f1
+        from evaluation.base_evaluator import answer_f1
         self.assertEqual(answer_f1("yes it is", "yes"), 0.0)       # this used to give 0.5
         self.assertEqual(answer_f1("no", "yes"), 0.0)
         ev = HotpotQAEvaluator(None, ScriptedGenerator({"q": ("Paris, France", [["A", 0], ["B", 1]])}), k=0)
-        from base_evaluator import EvalRecord, Example
+        from evaluation.base_evaluator import EvalRecord, Example
         example = Example("1", "q", "Paris", {"supporting_facts": [["A", 0], ["C", 2]]})
         rec = EvalRecord("1", "q", "Paris", prediction="Paris, France", predicted_supporting_facts=[["A", 0], ["B", 1]])
         self.assertAlmostEqual(ev.score(example, rec)["joint_f1"], 1 / 3, places=6)  # value from the official script

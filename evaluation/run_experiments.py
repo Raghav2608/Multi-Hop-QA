@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
-from base_evaluator import HotpotQAEvaluator
+from evaluation.base_evaluator import HotpotQAEvaluator
 from evaluation.splits import check_split_use, log_dev_run
 from evaluation.llm_setup import build_llm_generator
 

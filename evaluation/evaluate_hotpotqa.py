@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # these have to come after the sys.path tweak above, which is why they're not at the top
-from base_evaluator import HotpotQAEvaluator
+from evaluation.base_evaluator import HotpotQAEvaluator
 from evaluation.splits import check_split_use, dev_run_count, log_dev_run
 
 
