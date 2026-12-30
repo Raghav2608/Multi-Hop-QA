@@ -7389,7 +7389,21 @@
     "5abba3b1554299642a094aed": "No",
     "5a8173fa554299260e20a28e": "Yes",
     "5a8caf1d554299585d9e3720": "Yes",
-    "5ac132a755429964131be17c": "Norwood, Massachusetts"
+    "5ac132a755429964131be17c": "Norwood, Massachusetts",
+    "5ae305df5542992decbdcdc3": "Not enough information",
+    "5adfd2f255429925eb1afaa5": "None",
+    "5ae164685542997b2ef7d1cb": "Not enough information",
+    "5adf8d275542993344016cfb": "Andy and Larry Wachowski and Brian Helgeland",
+    "5a8f54215542992414482a54": "7th generation",
+    "5a8b86645542997f31a41d62": "June 26, 1970",
+    "5ae7cea355429952e35ea9c1": "Easy",
+    "5a7b971255429927d897bff3": "fifth season",
+    "5ab52a255542996a3a96a048": "Lillehammer, Norway",
+    "5a8a09765542992d82986e67": "FC Bayern Munich",
+    "5a8de4595542995085b37348": "Not enough information",
+    "5a8ceb4955429941ae14df43": "None (no matching player found)",
+    "5ae26c795542992decbdccfb": "Manuel Neuer",
+    "5a8bd49d5542997f31a41dd7": "Ian Boothby"
   },
   "sp": {
     "5a8b57f25542995d1e6f1371": [
@@ -86797,6 +86811,119 @@
         "Analog Devices",
         0
       ]
+    ],
+    "5ae305df5542992decbdcdc3": [],
+    "5adfd2f255429925eb1afaa5": [],
+    "5ae164685542997b2ef7d1cb": [
+      [
+        "Pepper Ann",
+        0
+      ]
+    ],
+    "5adf8d275542993344016cfb": [
+      [
+        "Assassins (film)",
+        1
+      ],
+      [
+        "Assassins (film)",
+        2
+      ]
+    ],
+    "5a8f54215542992414482a54": [
+      [
+        "BMW xDrive",
+        1
+      ],
+      [
+        "BMW 5 Series",
+        1
+      ]
+    ],
+    "5a8b86645542997f31a41d62": [
+      [
+        "List of Arrow characters",
+        0
+      ],
+      [
+        "List of Arrow characters",
+        2
+      ],
+      [
+        "Arrow (TV series)",
+        0
+      ],
+      [
+        "Arrow (TV series)",
+        2
+      ],
+      [
+        "Arrow (TV series)",
+        3
+      ],
+      [
+        "Matt Letscher",
+        0
+      ]
+    ],
+    "5ae7cea355429952e35ea9c1": [
+      [
+        "Easy (TV series)",
+        3
+      ]
+    ],
+    "5a7b971255429927d897bff3": [
+      [
+        "Alexis Bledel",
+        2
+      ],
+      [
+        "Wedding Bell Blues (Gilmore Girls)",
+        3
+      ]
+    ],
+    "5ab52a255542996a3a96a048": [
+      [
+        "1994 Winter Olympics",
+        0
+      ],
+      [
+        "1994 Winter Olympics",
+        5
+      ],
+      [
+        "1993 World Figure Skating Championships",
+        0
+      ]
+    ],
+    "5a8a09765542992d82986e67": [
+      [
+        "2008–09 FC Bayern Munich season",
+        4
+      ]
+    ],
+    "5a8de4595542995085b37348": [],
+    "5a8ceb4955429941ae14df43": [
+      [
+        "2016 Miami Marlins season",
+        3
+      ]
+    ],
+    "5ae26c795542992decbdccfb": [
+      [
+        "Manuel Neuer",
+        0
+      ],
+      [
+        "Manuel Neuer",
+        1
+      ]
+    ],
+    "5a8bd49d5542997f31a41dd7": [
+      [
+        "Ian Boothby",
+        0
+      ]
     ]
   },
   "sp_ids": {
@@ -117774,6 +117901,100 @@
     "5ac132a755429964131be17c": [
       1085678,
       644341
+    ],
+    "5ae305df5542992decbdcdc3": [
+      35663654,
+      5878759,
+      7170221,
+      39013216,
+      37185579
+    ],
+    "5adfd2f255429925eb1afaa5": [
+      32047980,
+      37291126,
+      12446969,
+      1895358,
+      15168470,
+      51673615,
+      547483
+    ],
+    "5ae164685542997b2ef7d1cb": [
+      861741
+    ],
+    "5adf8d275542993344016cfb": [
+      639796,
+      3300211,
+      357473,
+      12545744
+    ],
+    "5a8f54215542992414482a54": [
+      2860246,
+      534396,
+      882195
+    ],
+    "5a8b86645542997f31a41d62": [
+      39235131,
+      35793706,
+      5107751
+    ],
+    "5ae7cea355429952e35ea9c1": [
+      49781430,
+      31831161
+    ],
+    "5a7b971255429927d897bff3": [
+      378093,
+      47541254
+    ],
+    "5ab52a255542996a3a96a048": [
+      113198,
+      24214173
+    ],
+    "5a8a09765542992d82986e67": [
+      18472494,
+      8809074,
+      32555072,
+      32580610
+    ],
+    "5a8de4595542995085b37348": [
+      193475,
+      490358,
+      16116273
+    ],
+    "5a8ceb4955429941ae14df43": [
+      18847744,
+      2812176,
+      30194792,
+      21377606,
+      1250445,
+      3357322,
+      9054372,
+      25193857,
+      48061783,
+      44005621,
+      21067951,
+      882920,
+      37810810,
+      10164101,
+      10795645,
+      19502072,
+      4639687,
+      14598364,
+      3876152,
+      46589360,
+      10287570,
+      19190,
+      10224743,
+      48416922,
+      15444364,
+      16023762,
+      3579009
+    ],
+    "5ae26c795542992decbdccfb": [
+      837911,
+      9449341
+    ],
+    "5a8bd49d5542997f31a41dd7": [
+      5384904
     ]
   }
 }
