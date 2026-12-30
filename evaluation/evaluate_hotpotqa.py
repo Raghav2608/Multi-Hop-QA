@@ -1,8 +1,9 @@
 """Run the repository's retriever + generator over HotpotQA dev data.
 
-Example:
-  python evaluate_hotpotqa.py --dev data/hotpot_dev_distractor_v1.json --k 10
-  python evaluate_hotpotqa.py --dev data/hotpot_dev_distractor_v1.json --limit 20
+Run from the repo root:
+  python -m evaluation.evaluate_hotpotqa --dev data/hotpot_dev_distractor_v1.json --k 10
+  python -m evaluation.evaluate_hotpotqa --dev data/hotpot_dev_distractor_v1.json --limit 20
+  python -m evaluation.evaluate_hotpotqa --dev <dev.json> --pipeline dspy-qwen --adapter-dir av1s/qwen3-8b-hotpotqa-reader --limit 20
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # put the repo root on the path so generator, pipeline etc. import no matter where the script is launched from
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent   # this file lives in evaluation/
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -48,7 +49,7 @@ def parse_args():
     parser.add_argument("--index-path", default=None, help="Wiki JSON index; defaults to WIKIDUMP_JSON_INDEX_PATH")
     parser.add_argument("--resume", action="store_true", help="Resume an existing checkpoint")
     parser.add_argument("--retry-errors", action="store_true", help="Retry failed questions when resuming")
-    parser.add_argument("--pipeline", choices=["standard", "aiso", "dspy"], default="standard")
+    parser.add_argument("--pipeline", choices=["standard", "aiso", "dspy", "dspy-qwen"], default="standard")
     parser.add_argument("--graph-dir", default=None)
     parser.add_argument("--aiso-checkpoint", default=None)
     parser.add_argument("--aiso-model", default="google/electra-base-discriminator")
@@ -57,6 +58,10 @@ def parse_args():
     parser.add_argument("--max-hops", type=int, default=3)
     parser.add_argument("--k-per-hop", type=int, default=4)
     parser.add_argument("--dspy-model", default="mistral/mistral-small-latest")
+    parser.add_argument("--faiss-index", default=None,
+                        help="prebuilt FAISS index for the dspy pipelines' dense retriever (fd); left out if not given")
+    parser.add_argument("--adapter-dir", default=None,
+                        help="Qwen reader LoRA for --pipeline dspy-qwen: a local folder or a Hugging Face repo id")
     return parser.parse_args()
 
 
@@ -94,7 +99,9 @@ def main():
         if not all((root_dir, index_path, args.graph_dir)):
             raise ValueError("Set Wikipedia paths and --graph-dir or WIKI_GRAPH_DIR")
         if not all((Path(args.graph_dir) / f).is_file() for f in ("wiki_graph.npz", "node_ids.npy")):
-            raise ValueError("Build the hyperlink graph first using build_eval_graph.py")
+            raise ValueError("Build the hyperlink graph first using evaluation/build_eval_graph.py")
+        if args.pipeline == "dspy-qwen" and not args.adapter_dir:
+            raise ValueError("dspy-qwen requires --adapter-dir (local folder or Hugging Face repo id)")
         if args.pipeline == "aiso" and not (args.aiso_checkpoint and Path(args.aiso_checkpoint).is_file()):
             raise ValueError("AISO requires a trained --aiso-checkpoint file")
         from evaluation.pipeline_adapters import build_adaptive
@@ -157,7 +164,7 @@ def main():
     }
     if args.pipeline != "standard":
         config.update(pipeline=type(pipeline.pipeline).__name__, setting=type(pipeline.pipeline).__name__ + ".strategy",
-                      adaptive={key: getattr(args, key) for key in ("pipeline", "graph_dir", "aiso_checkpoint", "aiso_model", "device", "max_steps", "max_hops", "k_per_hop", "dspy_model")})
+                      adaptive={key: getattr(args, key) for key in ("pipeline", "graph_dir", "aiso_checkpoint", "aiso_model", "device", "max_steps", "max_hops", "k_per_hop", "dspy_model", "faiss_index", "adapter_dir")})
     if args.split == "dev":
         log_dev_run(out_dir, config)
         print(f"[dev ledger] this is Dev run #{dev_run_count()} - report prior Dev use in the paper")

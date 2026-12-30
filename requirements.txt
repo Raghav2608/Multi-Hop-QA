@@ -1,19 +1,30 @@
 pyyaml
-litellm
-rank_bm25
 python-dotenv
+tqdm
+# llm calls (mistral / kcl) and the dspy pipelines
+litellm
+dspy==3.5.0
+# retrieval: pyserini needs java 21 (see readme / setup_pyserini.bat)
 pyserini
 faiss-cpu
+scipy
+numpy
+# readers and model loading
 transformers
 accelerate
+huggingface_hub
 # for a CUDA build, install torch from https://pytorch.org first; pip then keeps it
 torch
-numpy
-scipy
+# loading hotpotqa from hugging face (prepare_data.py)
+datasets
+# optional, faster json in evaluation/hotpot_official.py
+ujson
 # notebooks
 pandas
 matplotlib
 ipykernel
-# loading hotpotqa from hugging face (prepare_data.py)
-datasets
-dspy==3.5.0
+
+# GPU only (Kaggle / Colab, Linux + CUDA), needed for the Qwen reader (--pipeline dspy-qwen)
+# and notebooks/SFT_Deberta_Qwen.ipynb, so not installed by default:
+#   pip install unsloth peft scikit-learn sentencepiece protobuf
+# notebooks/mistral_extractor_eval.ipynb also uses: pip install "mistralai>=2"
