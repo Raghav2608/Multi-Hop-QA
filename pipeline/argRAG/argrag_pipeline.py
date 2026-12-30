@@ -12,7 +12,7 @@ from generator.base_generator import Response
 from pipeline.dspy.dspy_pipeline import (
     HopController,
     InitialQuery,
-    RateLimitedMistralLM,
+    RateLimitedLM,
     SynthesizeAnswerAndSP,
     _build_numbered_sentences,
     sp_facts_parse,
@@ -22,35 +22,6 @@ from retriever.base_retriever import BaseRetriever, Document
 from retriever.faiss_retriever import FaissRetriever
 from retriever.hyperlink_retriever import HyperlinkRetriever
 from wikidump_loader.index_wikidump import WikiIndex, WikiRecord, normalize_title
-
-
-# ==============================================================================
-# 1. DSPy Provider & LM Setup
-# ==============================================================================
-dspy.lm15.register_provider(
-    ProviderDefinition.chat(
-        AccessPolicy(
-            provider="kcl_ai",
-            supports=EndpointSupport(complete=True, stream=True, models=True),
-            auth_modes=("bearer",),
-            env_keys=("KCL_API_KEY",),
-            base_url="https://ai.create.kcl.ac.uk/api/v1",
-        ),
-        compat=OpenAIChatCompat(max_tokens_field="max_tokens"),
-        aliases=(),
-    ),
-    replace=True,
-)
-
-lm = RateLimitedMistralLM(
-    model="kcl_ai/arc:lite",
-    api_base="https://ai.create.kcl.ac.uk/api/v1",
-    min_interval=1,
-    temperature=0.0,
-    max_tokens=1024,
-)
-dspy.configure(lm=lm)
-
 
 class ArgumentClassifier(dspy.Signature):
     """

@@ -57,7 +57,7 @@ def congfigure_lm(provider_name:str):
         api_base="https://ai.create.kcl.ac.uk/api/v1",
         min_interval=1,
         temperature=0.0,
-        max_tokens=5000
+        max_tokens=10000
         )
     else:
         # Fallback to Mistral API (reads MISTRAL_API_KEY from environment)
@@ -65,7 +65,7 @@ def congfigure_lm(provider_name:str):
             model="mistral/mistral-small-latest",
             min_interval=1.1,
             temperature=0.0,
-            max_tokens=5000,
+            max_tokens=10000,
         )
 
     dspy.configure(lm=lm)
