@@ -1,5 +1,5 @@
 {
-  "run_name": "dspy_qwen",
+  "run_name": "dspy_evidence_qwen",
   "dataset": "/kaggle/input/datasets/raghavbaheti/hotpot-dev-set/hotpot_dev_fullwiki_v1.json",
   "split": "dev",
   "retriever": "bm25",
@@ -18,10 +18,10 @@
   },
   "root_dir_arg": "/kaggle/input/datasets/raghavbaheti/hopot-qa/hotpotQA/hotpotQA/hotpotqa_fullwiki_dump/enwiki-20171001-pages-meta-current-withlinks-processed",
   "index_path_arg": "/kaggle/input/datasets/raghavbaheti/hopot-qa/hotpotQA/hotpotQA/wikidump_index.json",
-  "pipeline": "DSPyQwen",
-  "setting": "DSPyQwen.strategy",
+  "pipeline": "DSPyEvidenceQwen",
+  "setting": "DSPyEvidenceQwen.strategy",
   "adaptive": {
-    "pipeline": "dspy-qwen",
+    "pipeline": "dspy-evidence-qwen",
     "graph_dir": null,
     "aiso_checkpoint": null,
     "aiso_model": "google/electra-base-discriminator",

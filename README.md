@@ -404,7 +404,7 @@ python -m evaluation.evaluate_hotpotqa --dev hotpot_dev_distractor_v1.json --spl
 `--dspy-model kcl_ai/arc:lite` switches the controller to KCL ARC-AI. The DSPy predictions
 reported in the paper are in `runs/dspy/` (`preds.json`, `errors.json`). -->
 
-### Running the DSPy-Qwen agent evaluation (Final pipeline)
+### Running the DSPy-Qwen agent evaluation (Final pipeline Sample notebook)
 
 This runs the DSPy search, then answers with the fine-tuned Qwen3-8B reader
 ([av1s/qwen3-8b-hotpotqa-reader](https://huggingface.co/av1s/qwen3-8b-hotpotqa-reader)) over the
@@ -425,12 +425,29 @@ python -m evaluation.evaluate_hotpotqa --dev <dev.json> --split dev --final \
   - [raghavbaheti/hotpot-faiss](https://www.kaggle.com/datasets/raghavbaheti/hotpot-faiss): FAISS index
   - [raghavbaheti/hotpot-dev-set](https://www.kaggle.com/datasets/raghavbaheti/hotpot-dev-set): HotpotQA dev set
 - **API key:** add `MISTRAL_API_KEY` under **Add-ons → Secrets** rather than writing it in a cell.
-- **Results:** the official run's outputs are in [runs/dspy_qwen/](runs/dspy_qwen/).
-  `predictions.json` is in the official HotpotQA format, and `metrics.json`, `breakdown.json`,
-  `records.jsonl` and `config.json` sit alongside it.
-
 > **Note:** running this locally is unlikely to work. Unsloth needs Linux and a CUDA GPU, and
-> Qwen3-8B needs more GPU memory than most local machines have.
+> Qwen3-8B needs more GPU memory than most local machines have. 
+> This also takes around 30 hours for all queries in the dev set. It would be highly recommended to only do a 5 query test run. 
+> Due to this limitation, we did a run of qwen on DSPy evidence. which is detailed in the section below.
+
+#### Reported run: Qwen on saved DSPy evidence
+
+The DSPy → Qwen results in the report do not search again. Qwen answers every dev question from the
+supporting facts DSPy already found (`runs/dspy/preds.json`), and DSPy's supporting facts are
+submitted unchanged. This runs on Kaggle with
+[notebooks/dspy_evidence_qwen_kaggle.ipynb](notebooks/dspy_evidence_qwen_kaggle.ipynb)
+(the version used for the reported run is
+[dspy-qwen-eval-kaggle3fbbbc215c](https://www.kaggle.com/code/av1sf8/dspy-qwen-eval-kaggle3fbbbc215c)):
+
+```bash
+python -m evaluation.evaluate_hotpotqa --dev <dev.json> --split dev --final \
+    --pipeline dspy-evidence-qwen --dspy-preds runs/dspy/preds.json \
+    --adapter-dir av1s/qwen3-8b-hotpotqa-reader --root-dir <wikidump_dir> --index-path <wikidump_index.json>
+```
+
+No API key or hyperlink graph is needed. The outputs are in [runs/dspy_qwen/](runs/dspy_qwen/):
+`predictions.json` (official HotpotQA format), `metrics.json`, `breakdown.json` and `config.json`.
+`records.jsonl` (about 185 MB) is gitignored because it is over GitHub's file size limit.
 
 <!-- This reruns the
 DSPy search for every question.
