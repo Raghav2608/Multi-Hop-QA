@@ -207,12 +207,17 @@ The hyperlink retriever performs multi-hop retrieval by following Wikipedia link
 
 ### How it works
 
-```
-HotpotQA dump (.bz2)  ──►  WikiIndex  ──►  build_hyperlink_graph  ──►  wiki_graph.npz + node_ids.npy
-                                                                              │
-                          seed documents  ──►  HyperlinkRetriever  ◄──────────┘
-                                                      │
-                                              1-hop neighbours
+```mermaid
+flowchart TD
+    %% Build pipeline (top row)
+    A["HotpotQA dump (.bz2)"] --> B["WikiIndex"]
+    B --> C["build_hyperlink_graph"]
+    C --> D["wiki_graph.npz + node_ids.npy"]
+
+    %% Retrieval pipeline (bottom row)
+    E["seed documents"] --> F["HyperlinkRetriever"]
+    D --> F
+    F --> G["1-hop neighbours"]
 ```
 
 #### 1. Link extraction (`WikiRecord.out_links`)
