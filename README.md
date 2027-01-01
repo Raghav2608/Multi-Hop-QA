@@ -432,22 +432,30 @@ python -m evaluation.evaluate_hotpotqa --dev <dev.json> --split dev --final \
 
 #### Reported run: Qwen on saved DSPy evidence
 
-The DSPy → Qwen results in the report do not search again. Qwen answers every dev question from the
-supporting facts DSPy already found (`runs/dspy/preds.json`), and DSPy's supporting facts are
-submitted unchanged. This runs on Kaggle with
-[notebooks/dspy_evidence_qwen_kaggle.ipynb](notebooks/dspy_evidence_qwen_kaggle.ipynb)
-(the version used for the reported run is
-[dspy-qwen-eval-kaggle3fbbbc215c](https://www.kaggle.com/code/av1sf8/dspy-qwen-eval-kaggle3fbbbc215c)):
+> **Run this only from the Kaggle notebook:**
+> [dspy-qwen-eval-kaggle3fbbbc215c](https://www.kaggle.com/code/av1sf8/dspy-qwen-eval-kaggle3fbbbc215c).
+> It is the notebook that produced the reported results. The datasets and the GPU are already
+> attached, so open it and click **Run All**. It will not run locally, because Qwen3-8B needs
+> Linux and a CUDA GPU.
+
+**What it does:** Qwen answers each dev question using the supporting facts that DSPy had already
+found (`runs/dspy/preds.json`). It does not search again, and DSPy's supporting facts are
+submitted unchanged. No API key or hyperlink graph is needed.
+
+**Where the results are:** [runs/dspy_qwen/](runs/dspy_qwen/)
+- `predictions.json`: official HotpotQA format
+- `metrics.json`, `breakdown.json`, `config.json`
+- `records.jsonl` (about 185 MB) is gitignored because it is over GitHub's file size limit.
+
+For reference, a copy of the notebook is in the repo at
+[notebooks/dspy_evidence_qwen_kaggle.ipynb](notebooks/dspy_evidence_qwen_kaggle.ipynb). It runs this
+command:
 
 ```bash
 python -m evaluation.evaluate_hotpotqa --dev <dev.json> --split dev --final \
     --pipeline dspy-evidence-qwen --dspy-preds runs/dspy/preds.json \
     --adapter-dir av1s/qwen3-8b-hotpotqa-reader --root-dir <wikidump_dir> --index-path <wikidump_index.json>
 ```
-
-No API key or hyperlink graph is needed. The outputs are in [runs/dspy_qwen/](runs/dspy_qwen/):
-`predictions.json` (official HotpotQA format), `metrics.json`, `breakdown.json` and `config.json`.
-`records.jsonl` (about 185 MB) is gitignored because it is over GitHub's file size limit.
 
 <!-- This reruns the
 DSPy search for every question.
