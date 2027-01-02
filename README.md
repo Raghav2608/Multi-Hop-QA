@@ -384,6 +384,13 @@ Use `--deberta-adapter none` for the SQuAD2 model without HotpotQA adaptation, o
 
 ### DSPy adaptive retrieval
 
+To run the DSPy pipeline over the dev set use this [dspy-agent](https://www.kaggle.com/code/raghavbaheti/dspy-agent-run) notebook on kaggle, replace the api keys in the first cell with your own
+```python
+import os
+# ======== SET-API-KEYS ==========
+os.environ["KCL_API_KEY"] = "your kcl arc key"
+os.environ["MISTRAL_API_KEY"] = "your mistral api key"
+```
 DSPy uses BM25 and hyperlink traversal by default. Passing `--faiss-index` adds dense retrieval. Set the Wikipedia paths and `WIKI_GRAPH_DIR` in `.env` first. The FAISS directory must contain `index` and `docid`; the compressed index is available in the [Kaggle FAISS dataset](https://www.kaggle.com/datasets/raghavbaheti/hotpot-faiss). The index builder is `retriever/build_quantized_faiss.py` (its default output is `/kaggle/temp/hotpotqa_bge_pq`).
 
 ```bash
